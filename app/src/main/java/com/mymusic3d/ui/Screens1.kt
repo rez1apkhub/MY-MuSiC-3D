@@ -14,7 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,11 +31,12 @@ import com.mymusic3d.data.Song
 import com.mymusic3d.playback.PlayerViewModel
 import kotlin.math.max
 
-enum class Screen { Home, Playing, Library, Equalizer, Queue, Settings, Lyrics }
+enum class Screen { Home, Playing, Library, Equalizer, Queue, Settings, Lyrics, SettingsThemes, SettingsLibrary, SettingsHolo, SettingsBackup }
 
 @Composable
 fun HomeScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onMore: (Song) -> Unit) {
     val accent = LocalAccent.current
+    val accent2 = LocalAccent2.current
     val current by vm.current.collectAsState()
     val playing by vm.isPlaying.collectAsState()
     val spectrum by AudioFx.spectrum.collectAsState()
@@ -43,60 +47,69 @@ fun HomeScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onMore: (Song) -> U
     val comp by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.pulse))
     val prevSong by vm.prevSong.collectAsState()
     val nextSong by vm.nextSong.collectAsState()
+    val repeat by vm.repeatMode.collectAsState()
+    val shuffle by vm.shuffle.collectAsState()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                NeonTitle("MY MuSiC 3D", 26.sp)
-                Text("IMMERSIVE AUDIO", fontSize = 11.sp, color = accent, letterSpacing = 4.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(accent, accent2))),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Headphones, null, tint = Color.Black, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(8.dp))
+            Column {
+                NeonTitle("MY MuSiC 3D", 22.sp)
+                Text("IMMERSIVE AUDIO", fontSize = 10.sp, color = accent, letterSpacing = 4.sp)
             }
-            if (playing) LottieAnimation(comp, iterations = LottieConstants.IterateForever, modifier = Modifier.size(44.dp))
-            IconButton(onClick = { onNav(Screen.Settings) }) { Icon(Icons.Rounded.Palette, null) }
+            if (playing) LottieAnimation(comp, iterations = LottieConstants.IterateForever, modifier = Modifier.size(36.dp))
         }
-        // the rotating 3D hologram is rendered here by OpenGL
+        // the rotating 3D hologram is rendered here by OpenGL; the credit sits right under the picture
         Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.BottomCenter) {
             HoloCredit()
         }
 
         Glass(Modifier.fillMaxWidth().tilt3D(8f)) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onNav(Screen.Playing) }) {
-                    ArtThumb(current, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
-                    Spacer(Modifier.width(12.dp))
+                    ArtThumb(current, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)))
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(current?.title ?: "Nothing playing", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(current?.artist ?: "${songs.size} songs in your library", fontSize = 13.sp, color = Color.White.copy(0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current?.title ?: "Nothing playing", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current?.artist ?: "${songs.size} songs in your library", fontSize = 12.sp, color = Color.White.copy(0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { vm.previous() }) { Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(30.dp)) }
-                    PlayButton3D(playing, if (dur > 0) pos.toFloat() / dur else 0f, { vm.togglePlay() }, 64.dp)
-                    IconButton(onClick = { vm.next() }) { Icon(Icons.Rounded.SkipNext, null, Modifier.size(30.dp)) }
+                    IconButton(onClick = { vm.previous() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(26.dp)) }
+                    PlayButton3D(playing, if (dur > 0) pos.toFloat() / dur else 0f, { vm.togglePlay() }, 54.dp)
+                    IconButton(onClick = { vm.next() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipNext, null, Modifier.size(26.dp)) }
                 }
-                Spectrum(spectrum, Modifier.fillMaxWidth().height(46.dp).padding(top = 10.dp), accent)
+                Spectrum(spectrum, Modifier.fillMaxWidth().height(26.dp).padding(top = 6.dp), accent)
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NeighborCard("PREVIOUS", prevSong, { vm.playPrevSong() }, Modifier.weight(1f))
             NeighborCard("NEXT", nextSong, { vm.playNextSong() }, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Shuffle all", false) { vm.shuffleAll() }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Shuffle all", shuffle) { vm.shuffleAll() }
+            Chip("Repeat song", repeat == Player.REPEAT_MODE_ONE) {
+                vm.setRepeat(if (repeat == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE)
+            }
             Chip("Library", false) { onNav(Screen.Library) }
             Chip("Equalizer", false) { onNav(Screen.Equalizer) }
         }
         if (recents.isNotEmpty()) {
-            Text("Recently played", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Recently played", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(recents.take(12)) { i, s ->
-                    Column(Modifier.width(82.dp).clickable { vm.playList(recents, i) }) {
-                        ArtThumb(s, Modifier.size(82.dp).clip(RoundedCornerShape(16.dp)))
-                        Text(s.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Column(Modifier.width(52.dp).clickable { vm.playList(recents, i) }) {
+                        ArtThumb(s, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
+                        Text(s.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -145,8 +158,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onSleep: () -
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onNav(Screen.Home) }) { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(32.dp)) }
-            Text("NOW PLAYING", Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, letterSpacing = 4.sp, color = accent)
-            IconButton(onClick = { onNav(Screen.Queue) }) { Icon(Icons.Rounded.QueueMusic, null) }
+            Text("NOW PLAYING", Modifier.weight(1f), fontSize = 12.sp, letterSpacing = 4.sp, color = accent)
         }
         Spacer(Modifier.weight(1f)) // 3D vinyl rendered by OpenGL
 
@@ -210,6 +222,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onSleep: () -
                 }
             }
             IconButton(onClick = { onNav(Screen.Equalizer) }) { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White.copy(0.8f)) }
+            IconButton(onClick = { onNav(Screen.Queue) }) { Icon(Icons.Rounded.QueueMusic, null, tint = Color.White.copy(0.8f)) }
         }
     }
 }
@@ -265,6 +278,9 @@ fun EqualizerScreen(onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(32.dp)) }
             NeonTitle("Equalizer", 24.sp, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (enabled) "Equalizer is ON" else "Equalizer is OFF", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             Switch(enabled, { AudioFx.setEnabled(it) }, colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color.Black))
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -313,18 +329,90 @@ fun EqualizerScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(vm: PlayerViewModel, actions: Actions, onBack: () -> Unit) {
+private fun SubHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, null) }
+        NeonTitle(title, 24.sp)
+    }
+}
+
+@Composable
+private fun SettingsRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    val a1 = LocalAccent.current
+    Glass(Modifier.fillMaxWidth().padding(vertical = 5.dp).tilt3D(6f).clickable(onClick = onClick), corner = 18.dp) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(a1.copy(0.2f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = a1)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(sub, fontSize = 12.sp, color = Color.White.copy(0.6f))
+            }
+            Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Color.White.copy(0.6f))
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val a1 = LocalAccent.current
+    Glass(Modifier.fillMaxWidth().padding(top = 10.dp), corner = 18.dp) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(sub, fontSize = 12.sp, color = Color.White.copy(0.6f))
+            }
+            Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = a1, checkedThumbColor = Color.Black))
+        }
+    }
+}
+
+@Composable
+fun SettingsHomeScreen(onOpen: (Screen) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        NeonTitle("Settings", 28.sp, Modifier.padding(start = 6.dp, top = 8.dp, bottom = 12.dp))
+        SettingsRow(Icons.Rounded.GraphicEq, "Equalizer", "10-band EQ, bass boost, virtualizer, reverb, presets") { onOpen(Screen.Equalizer) }
+        SettingsRow(Icons.Rounded.LibraryMusic, "Song library", "Minimum duration, recordings & voice notes filter") { onOpen(Screen.SettingsLibrary) }
+        SettingsRow(Icons.Rounded.Palette, "Themes", "Accent colours, Album Auto") { onOpen(Screen.SettingsThemes) }
+        SettingsRow(Icons.Rounded.AccountCircle, "Hologram photo", "Change photo, auto hologram, plate name") { onOpen(Screen.SettingsHolo) }
+        SettingsRow(Icons.Rounded.Backup, "Backup & restore", "Playlists, favorites, tags, EQ presets, hidden songs") { onOpen(Screen.SettingsBackup) }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun LibrarySettingsScreen(vm: PlayerViewModel, onBack: () -> Unit) {
+    val accent = LocalAccent.current
+    val minSec by vm.minDurationSec.collectAsState()
+    val hideRec by vm.hideRecordings.collectAsState()
+    val hideChat by vm.hideChatAudio.collectAsState()
+    val songs by vm.songs.collectAsState()
+    var tmp by remember(minSec) { mutableFloatStateOf(minSec.toFloat()) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        SubHeader("Song library", onBack)
+        Glass(Modifier.fillMaxWidth().padding(top = 8.dp), corner = 18.dp) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Minimum song duration: ${tmp.toInt()} sec", fontWeight = FontWeight.SemiBold)
+                Slider(
+                    tmp, { tmp = it }, valueRange = 0f..300f, steps = 59,
+                    onValueChangeFinished = { vm.setMinDuration(tmp.toInt()) },
+                    colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(0.2f))
+                )
+                Text("Audio shorter than this is counted as a ringtone / short clip and is not added to the library.", fontSize = 12.sp, color = Color.White.copy(0.6f))
+            }
+        }
+        SwitchRow("Hide recorded audio", "Voice recorder and call recordings", hideRec) { vm.setHideRecordings(it) }
+        SwitchRow("Hide WhatsApp & chat voice notes", "WhatsApp, Telegram, Messenger, .opus voice notes", hideChat) { vm.setHideChatAudio(it) }
+        Text("Songs in library: ${songs.size}", Modifier.padding(16.dp), color = accent, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     val idx by vm.themeIndex.collectAsState()
-    val hidden by vm.hiddenCount.collectAsState()
-    val holoStatus by vm.holoStatus.collectAsState()
-    val savedName by vm.holoName.collectAsState()
-    var plate by remember(savedName) { mutableStateOf(savedName) }
     val accent = LocalAccent.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(32.dp)) }
-            NeonTitle("Themes", 24.sp)
-        }
+        SubHeader("Themes", onBack)
         Spacer(Modifier.height(8.dp))
         Themes.forEachIndexed { i, t ->
             Glass(Modifier.fillMaxWidth().padding(vertical = 5.dp).tilt3D(6f).clickable { vm.setTheme(i) }, corner = 18.dp) {
@@ -337,21 +425,18 @@ fun SettingsScreen(vm: PlayerViewModel, actions: Actions, onBack: () -> Unit) {
             }
         }
         Text("Album Auto picks the accent colour from the current album art.", fontSize = 12.sp, color = Color.White.copy(0.5f), modifier = Modifier.padding(12.dp))
+    }
+}
 
-        Text("Backup & library", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
-        Glass(Modifier.fillMaxWidth(), corner = 18.dp) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Playlists, favorites, hidden songs, renamed tags, lyrics links and EQ presets are saved to one file.", fontSize = 12.sp, color = Color.White.copy(0.65f))
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("Backup to file", true) { actions.backup() }
-                    Chip("Restore", false) { actions.restore() }
-                }
-                Text("Hidden songs: $hidden", Modifier.padding(top = 14.dp, bottom = 6.dp), fontWeight = FontWeight.SemiBold)
-                if (hidden > 0) Chip("Unhide all", false) { vm.unhideAll() }
-            }
-        }
-        Text("Hologram photo", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-        Glass(Modifier.fillMaxWidth(), corner = 18.dp) {
+@Composable
+fun HoloSettingsScreen(vm: PlayerViewModel, actions: Actions, onBack: () -> Unit) {
+    val accent = LocalAccent.current
+    val holoStatus by vm.holoStatus.collectAsState()
+    val savedName by vm.holoName.collectAsState()
+    var plate by remember(savedName) { mutableStateOf(savedName) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        SubHeader("Hologram photo", onBack)
+        Glass(Modifier.fillMaxWidth().padding(top = 8.dp), corner = 18.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text(
                     "Pick any portrait photo. The app finds the person on your phone (no internet needed) and builds the same blue hologram design.",
@@ -372,7 +457,25 @@ fun SettingsScreen(vm: PlayerViewModel, actions: Actions, onBack: () -> Unit) {
                 if (holoStatus.isNotEmpty()) Text(holoStatus, Modifier.padding(top = 10.dp), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun BackupScreen(vm: PlayerViewModel, actions: Actions, onBack: () -> Unit) {
+    val hidden by vm.hiddenCount.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        SubHeader("Backup & restore", onBack)
+        Glass(Modifier.fillMaxWidth().padding(top = 8.dp), corner = 18.dp) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Playlists, favorites, hidden songs, renamed tags, lyrics links and EQ presets are saved to one file.", fontSize = 12.sp, color = Color.White.copy(0.65f))
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Backup to file", true) { actions.backup() }
+                    Chip("Restore", false) { actions.restore() }
+                }
+                Text("Hidden songs: $hidden", Modifier.padding(top = 14.dp, bottom = 6.dp), fontWeight = FontWeight.SemiBold)
+                if (hidden > 0) Chip("Unhide all", false) { vm.unhideAll() }
+            }
+        }
     }
 }
 
@@ -392,8 +495,8 @@ fun LyricsScreen(vm: PlayerViewModel, pick: () -> Unit, onBack: () -> Unit) {
                 Text(current?.title ?: "Lyrics", fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(current?.artist ?: "", fontSize = 12.sp, color = Color.White.copy(0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Chip("Load .lrc", false, pick)
         }
+        Row(Modifier.padding(start = 8.dp, bottom = 4.dp)) { Chip("Load .lrc", false, pick) }
         if (lyrics.isEmpty()) {
             Text(
                 "No synced lyrics for this song.\nTap \"Load .lrc\" to choose a lyrics file.",

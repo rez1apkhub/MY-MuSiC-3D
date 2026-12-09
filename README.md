@@ -54,3 +54,10 @@ Kotlin • Jetpack Compose • Media3/ExoPlayer • OpenGL ES 2.0 • Room • L
 ## v1.5
 - Settings → Hologram photo: যেকোনো ছবি বেছে "Auto hologram" চাপুন — অ্যাপ মানুষটিকে আলাদা করে (ML Kit, অফলাইনে) একই নীল hologram design বানায়
 - "Use image as is": তৈরি করা hologram ছবি যেমন আছে তেমন বসায়; plate-এর নাম বদলানো ও default ছবিতে ফেরা যায়
+
+## v1.6
+- Home: compact layout, Repeat song shortcut, credit under the photo (frosted panel), hologram back to rotating-photo + rings
+- Library: bigger rotating hologram in the background
+- EQ tab -> Settings (Equalizer, Song library filters, Themes, Hologram photo, Backup)
+- Song library filters: minimum duration, hide recorded audio, hide WhatsApp/chat voice notes
+- Every page: "Developed by Md. Rezwanul Islam" + "Continuous Playing Time" at top right

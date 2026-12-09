@@ -8,6 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import com.mymusic3d.R
@@ -61,6 +63,8 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
     var pickFor by remember { mutableStateOf<Song?>(null) }
     var sleepDialog by remember { mutableStateOf(false) }
     var editSong by remember { mutableStateOf<Song?>(null) }
+    var eqReturn by remember { mutableStateOf(Screen.Settings) }
+    val playMinutes by vm.playingMinutes.collectAsState()
     var deleteSong by remember { mutableStateOf<Song?>(null) }
     var editTitle by remember { mutableStateOf("") }
     var editArtist by remember { mutableStateOf("") }
@@ -79,12 +83,23 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
     LaunchedEffect(art) { renderer.setLabel(art ?: ArtLoader.placeholder("MY MuSiC 3D")) }
     LaunchedEffect(accent) { renderer.setColors(accent.toArgb()) }
     SideEffect {
-        renderer.mode = when (screen) { Screen.Home -> 0; Screen.Playing -> 1; else -> 2 }
+        renderer.mode = when (screen) { Screen.Home -> 0; Screen.Playing -> 1; Screen.Library -> 3; else -> 2 }
         renderer.playing = playing
         renderer.spectrum = spectrum
         renderer.level = if (playing) spectrum.take(6).average().toFloat().coerceIn(0f, 1f) else 0f
     }
-    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    val go: (Screen) -> Unit = { s ->
+        if (s == Screen.Equalizer) eqReturn = if (screen == Screen.Settings) Screen.Settings else screen
+        screen = s
+    }
+    BackHandler(enabled = screen != Screen.Home) {
+        screen = when (screen) {
+            Screen.Equalizer -> eqReturn
+            Screen.SettingsThemes, Screen.SettingsLibrary, Screen.SettingsHolo, Screen.SettingsBackup -> Screen.Settings
+            Screen.Queue, Screen.Lyrics -> Screen.Playing
+            else -> Screen.Home
+        }
+    }
 
     MyMusicTheme(accent) {
         Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = Color.White) {
@@ -102,13 +117,17 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                         Box(Modifier.weight(1f)) {
                             Crossfade(targetState = screen, animationSpec = tween(320), label = "screen") { sc ->
                                 when (sc) {
-                                    Screen.Home -> HomeScreen(vm, { screen = it }, { menuSong = it })
-                                    Screen.Playing -> NowPlayingScreen(vm, { screen = it }, { sleepDialog = true })
+                                    Screen.Home -> HomeScreen(vm, go, { menuSong = it })
+                                    Screen.Playing -> NowPlayingScreen(vm, go, { sleepDialog = true })
                                     Screen.Library -> LibraryScreen(vm) { menuSong = it }
-                                    Screen.Equalizer -> EqualizerScreen { screen = Screen.Home }
+                                    Screen.Equalizer -> EqualizerScreen { screen = eqReturn }
                                     Screen.Queue -> QueueScreen(vm) { screen = Screen.Playing }
-                                    Screen.Settings -> SettingsScreen(vm, actions) { screen = Screen.Home }
+                                    Screen.Settings -> SettingsHomeScreen(go)
                                     Screen.Lyrics -> LyricsScreen(vm, actions.pickLrc) { screen = Screen.Playing }
+                                    Screen.SettingsThemes -> ThemesScreen(vm) { screen = Screen.Settings }
+                                    Screen.SettingsLibrary -> LibrarySettingsScreen(vm) { screen = Screen.Settings }
+                                    Screen.SettingsHolo -> HoloSettingsScreen(vm, actions) { screen = Screen.Settings }
+                                    Screen.SettingsBackup -> BackupScreen(vm, actions) { screen = Screen.Settings }
                                 }
                             }
                         }
@@ -119,6 +138,9 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                     }
                 }
 
+                if (granted) {
+                    CreditCorner(playMinutes, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 12.dp))
+                }
                 menuSong?.let { s ->
                     AlertDialog(
                         onDismissRequest = { menuSong = null },
@@ -248,34 +270,57 @@ private fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
+private fun CreditCorner(minutes: Int, modifier: Modifier = Modifier) {
     val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        Text("Developed by", fontSize = 9.sp, color = Color.White.copy(0.75f), letterSpacing = 1.sp)
+        Text(
+            "Md. Rezwanul Islam",
+            style = TextStyle(
+                brush = Brush.horizontalGradient(listOf(a1, a2, Color.White)),
+                fontSize = 12.sp, fontWeight = FontWeight.Black, shadow = Shadow(a1.copy(0.7f), blurRadius = 10f)
+            )
+        )
+        Text("Continuous Playing Time: $minutes min", fontSize = 8.sp, color = Color.White.copy(0.8f))
+    }
+}
+
+@Composable
+private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
     val items: List<Triple<Screen, ImageVector, String>> = listOf(
         Triple(Screen.Home, Icons.Rounded.Home, "Home"),
         Triple(Screen.Playing, Icons.Rounded.Album, "Playing"),
         Triple(Screen.Library, Icons.Rounded.LibraryMusic, "Library"),
-        Triple(Screen.Equalizer, Icons.Rounded.GraphicEq, "EQ")
+        Triple(Screen.Settings, Icons.Rounded.Settings, "Settings")
     )
-    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).navigationBarsPadding(), corner = 28.dp) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            items.forEach { (s, icon, label) ->
-                val sel = s == screen
-                val lift by animateFloatAsState(if (sel) -6f else 0f, spring(dampingRatio = 0.5f), label = "lift")
-                val sc by animateFloatAsState(if (sel) 1.2f else 1f, spring(dampingRatio = 0.5f), label = "sc")
+    val tabColors = listOf(Color(0xFF22D3EE), Color(0xFFE879F9), Color(0xFFFBBF24), Color(0xFF34D399))
+    val current = when (screen) {
+        Screen.Home, Screen.Playing, Screen.Library -> screen
+        Screen.Queue, Screen.Lyrics -> Screen.Playing
+        else -> Screen.Settings
+    }
+    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).navigationBarsPadding(), corner = 28.dp) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            items.forEachIndexed { n, (s, icon, label) ->
+                val sel = s == current
+                val tc = tabColors[n]
+                val lift by animateFloatAsState(if (sel) -4f else 0f, spring(dampingRatio = 0.5f), label = "lift")
+                val sc by animateFloatAsState(if (sel) 1.15f else 1f, spring(dampingRatio = 0.5f), label = "sc")
                 Column(
-                    Modifier.clip(RoundedCornerShape(16.dp)).clickable { onNav(s) }.padding(horizontal = 14.dp, vertical = 2.dp),
+                    Modifier.clip(RoundedCornerShape(16.dp)).clickable { onNav(s) }.padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         Modifier
                             .graphicsLayer { translationY = lift * density; scaleX = sc; scaleY = sc }
-                            .size(34.dp)
-                            .background(if (sel) Brush.radialGradient(listOf(a1.copy(0.55f), Color.Transparent)) else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent)), CircleShape),
+                            .size(32.dp)
+                            .background(if (sel) Brush.radialGradient(listOf(tc.copy(0.55f), Color.Transparent)) else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent)), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(icon, null, tint = if (sel) Color.White else Color.White.copy(0.65f))
+                        Icon(icon, null, tint = if (sel) Color.White else tc.copy(0.85f))
                     }
-                    Text(label, fontSize = 10.sp, color = if (sel) a1 else Color.White.copy(0.7f), fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                    Text(label, fontSize = 11.sp, color = tc, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
                 }
             }
         }

@@ -7,10 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object MusicRepository {
-    suspend fun scan(ctx: Context): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun scan(ctx: Context, minDurationMs: Long = 30000L): List<Song> = withContext(Dispatchers.IO) {
         val out = ArrayList<Song>()
         val proj = arrayOf(M._ID, M.TITLE, M.ARTIST, M.ALBUM, M.ALBUM_ID, M.DURATION, M.DATA, M.DATE_ADDED)
-        val sel = "${M.IS_MUSIC} != 0 AND ${M.DURATION} > 30000"
+        val sel = "${M.IS_MUSIC} != 0 AND ${M.DURATION} > $minDurationMs"
         try {
             ctx.contentResolver.query(M.EXTERNAL_CONTENT_URI, proj, sel, null, "${M.TITLE} COLLATE NOCASE ASC")?.use { c ->
                 val iId = c.getColumnIndexOrThrow(M._ID)

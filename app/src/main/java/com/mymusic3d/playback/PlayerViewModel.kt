@@ -43,6 +43,10 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
     val hiddenCount = MutableStateFlow(hiddenIds().size)
+    val minDurationSec = MutableStateFlow(prefs.getInt("min_sec", 30))
+    val hideRecordings = MutableStateFlow(prefs.getBoolean("hide_rec", true))
+    val hideChatAudio = MutableStateFlow(prefs.getBoolean("hide_chat", true))
+    val playingMinutes = MutableStateFlow(0)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var byId: Map<Long, Song> = emptyMap()
     private var lyricsJob: Job? = null
@@ -102,12 +106,17 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         repeatMode.value = player.repeatMode
         viewModelScope.launch {
             var tick = 0
+            var playedMs = 0L
+            var pausedMs = 0L
             while (true) {
                 positionMs.value = player.currentPosition.coerceAtLeast(0)
                 val d = player.duration
                 if (d > 0) durationMs.value = d
                 delay(200)
                 tick++
+                if (player.isPlaying) { playedMs += 200; pausedMs = 0 } else { pausedMs += 200; if (pausedMs > 600_000L) playedMs = 0 }
+                val mins = (playedMs / 60_000L).toInt()
+                if (mins != playingMinutes.value) playingMinutes.value = mins
                 if (tick % 25 == 0 && player.isPlaying) saveState()
             }
         }
@@ -116,7 +125,10 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
     fun scan() {
         viewModelScope.launch {
             loading.value = true
-            val list = applyMeta(MusicRepository.scan(app))
+            val raw = MusicRepository.scan(app, minDurationSec.value * 1000L)
+            val list = applyMeta(raw.filter { s ->
+                !(hideRecordings.value && isRecording(s.path)) && !(hideChatAudio.value && isChatAudio(s.path))
+            })
             byId = list.associateBy { it.id }
             songs.value = list
             loading.value = false
@@ -283,6 +295,23 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         player.repeatMode = p.getInt("repeat", Player.REPEAT_MODE_OFF)
         player.prepare()
     }
+
+    // ---- Library filters ----
+    private fun isRecording(path: String): Boolean {
+        val p = path.lowercase()
+        return listOf("/recordings/", "/recording/", "/recorder", "voice recorder", "voicerecorder", "sound recorder",
+            "soundrecorder", "call recording", "callrecord", "/record/").any { p.contains(it) }
+    }
+
+    private fun isChatAudio(path: String): Boolean {
+        val p = path.lowercase()
+        return p.endsWith(".opus") || listOf("whatsapp", "telegram", "messenger", "viber", "voice notes", "voice note", "/ptt/")
+            .any { p.contains(it) }
+    }
+
+    fun setMinDuration(sec: Int) { prefs.edit().putInt("min_sec", sec).apply(); minDurationSec.value = sec; scan() }
+    fun setHideRecordings(b: Boolean) { prefs.edit().putBoolean("hide_rec", b).apply(); hideRecordings.value = b; scan() }
+    fun setHideChatAudio(b: Boolean) { prefs.edit().putBoolean("hide_chat", b).apply(); hideChatAudio.value = b; scan() }
 
     // ---- Hologram photo ----
     val holoVersion = MutableStateFlow(0)

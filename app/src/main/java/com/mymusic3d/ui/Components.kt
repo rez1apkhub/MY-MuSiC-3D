@@ -231,8 +231,8 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
 fun NeighborCard(label: String, song: Song?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val a1 = LocalAccent.current
     Glass(modifier.clickable(enabled = song != null, onClick = onClick), corner = 16.dp) {
-        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ArtThumb(song, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArtThumb(song, Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, fontSize = 9.sp, color = a1, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
@@ -274,15 +274,22 @@ fun VSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** Glowing, softly flickering developer credit shown under the hologram. */
+/** Developer credit on a frosted, blurry-looking dark panel so it stays readable over the hologram. */
 @Composable
 fun HoloCredit(modifier: Modifier = Modifier) {
     val a1 = LocalAccent.current
-    val flick by rememberInfiniteTransition(label = "credit").animateFloat(0.72f, 1f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "f")
-    Glass(modifier, corner = 16.dp) {
+    val flick by rememberInfiniteTransition(label = "credit").animateFloat(0.8f, 1f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "f")
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .shadow(12.dp, shape, ambientColor = a1, spotColor = a1)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xCC0A1430), Color(0xE6050B1E))))
+            .border(1.dp, Brush.horizontalGradient(listOf(a1.copy(0.8f), Color.White.copy(0.2f), a1.copy(0.8f))), shape)
+    ) {
         Text(
             "Developed by Md. Rezwanul Islam",
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(flick),
+            Modifier.padding(horizontal = 16.dp, vertical = 7.dp).alpha(flick),
             style = TextStyle(
                 brush = Brush.horizontalGradient(listOf(Color.White, a1, Color.White)),
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,

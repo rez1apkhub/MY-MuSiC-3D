@@ -99,7 +99,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private var time = 0f
     private var spin = 0f; private var spinVel = 0f
     private var ringRot = 0f; private var armAng = -3f
-    private var vinylAmt = 0f; private var ringAmt = 1f
+    private var vinylAmt = 0f; private var ringAmt = 1f; private var bigAmt = 0f
 
     private val vs = """
         uniform mat4 uMVP; attribute vec4 aPos; attribute vec2 aUV; attribute vec4 aColor;
@@ -363,7 +363,8 @@ class SceneRenderer : GLSurfaceView.Renderer {
 
         val md = mode
         vinylAmt += ((if (md == 1) 1f else 0f) - vinylAmt) * min(1f, dt * 4f)
-        ringAmt += ((if (md == 0) 1f else if (md == 2) 0.32f else 0f) - ringAmt) * min(1f, dt * 4f)
+        ringAmt += ((if (md == 0 || md == 3) 1f else if (md == 2) 0.32f else 0f) - ringAmt) * min(1f, dt * 4f)
+        bigAmt += ((if (md == 3) 1f else 0f) - bigAmt) * min(1f, dt * 3f)
         spinVel += ((if (playing) 100f else 0f) - spinVel) * min(1f, dt * 2.5f)
         spin = (spin + spinVel * dt) % 360f
         ringRot += (12f + level * 70f) * dt
@@ -425,72 +426,40 @@ class SceneRenderer : GLSurfaceView.Renderer {
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         }
 
-        // --- hologram: the photo stays FIXED; light rays rise from the plate and circle around the body ---
+        // --- rotating 3D hologram of the developer photo (bigger & dimmer behind the Library) ---
         if (ringAmt > 0.01f && holoTex != 0) {
-            val dim = if (md == 2) 0.5f else 1f
-            val u = ringAmt * fit
-            val cy = 1.65f + sin(time * 1.1f) * 0.03f - (1f - ringAmt)
-            val plateY = cy - 0.77f * u
-            val rr = 0.16f + 0.35f * acc[0]
-            val rg = 0.49f + 0.35f * acc[1]
-            val rb = 0.65f + 0.35f * acc[2]
+            val dim = if (md == 2 || md == 3) 0.5f else 1f
+            val bigK = 1f + 0.45f * bigAmt
+            val u = ringAmt * fit * bigK
+            val cy = 1.82f - 0.3f * bigAmt + sin(time * 1.1f) * 0.05f - (1f - ringAmt)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE) // additive = glowing light
-
-            // 1) glow on the ground plate
-            Matrix.setIdentityM(model, 0)
-            Matrix.translateM(model, 0, 0f, plateY, 0f)
-            Matrix.rotateM(model, 0, -80f, 1f, 0f, 0f)
-            val gs = 1.25f * u * (1f + 0.1f * lvl)
-            Matrix.scaleM(model, 0, gs, gs, gs)
-            draw(holoGlow, mvpOf(model), whiteTex, rr, rg, rb, (0.55f + 0.35f * lvl) * dim * ringAmt)
-
-            // 2) the photo itself (fixed) + ghost layers that shimmer for depth
+            // dashed energy rings under the hologram
+            for (r in 0..2) {
+                Matrix.setIdentityM(model, 0)
+                Matrix.translateM(model, 0, 0f, cy - 1.3f * u, 0f)
+                Matrix.rotateM(model, 0, -72f, 1f, 0f, 0f)
+                Matrix.rotateM(model, 0, (if (r % 2 == 0) 1f else -1f) * time * (25f + 15f * r), 0f, 0f, 1f)
+                val rs = (1.5f + 0.55f * r + 0.08f * lvl) * u
+                Matrix.scaleM(model, 0, rs, rs, rs)
+                draw(holoRing, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], (0.9f - 0.2f * r) * dim * ringAmt)
+            }
+            // photo layers (ghost copies give real depth while it spins)
             holoFlag = 1f
+            val facing = cos(holoSpin * PI.toFloat() / 180f)
             val flick = 0.92f + 0.08f * sin(time * 37f) * (if (sin(time * 2.3f) > 0.9f) 2f else 1f)
             val layerZ = floatArrayOf(-0.16f, -0.07f, 0f)
             val layerA = floatArrayOf(0.22f, 0.35f, 1f)
-            for (k in 0..2) {
-                val sx = if (k < 2) sin(time * 1.7f + k * 2f) * 0.025f * u else 0f
+            for (li in 0..2) {
                 Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, sx, cy, layerZ[k])
+                Matrix.translateM(model, 0, 0f, cy, 0f)
+                Matrix.rotateM(model, 0, holoSpin, 0f, 1f, 0f)
+                Matrix.translateM(model, 0, 0f, 0f, layerZ[li] * bigK)
                 val sc = 1.2f * u * (1f + 0.03f * lvl)
                 Matrix.scaleM(model, 0, sc, sc, sc)
-                draw(quad, mvpOf(model), holoTex, 0.85f, 0.95f, 1f, layerA[k] * flick * dim * ringAmt)
+                val al = layerA[li] * (0.3f + 0.7f * abs(facing)) * (if (facing < 0f) 0.75f else 1f) * flick * dim * ringAmt
+                draw(quad, mvpOf(model), holoTex, 0.85f, 0.95f, 1f, al)
             }
             holoFlag = 0f
-
-            // 3) rotating light rays around the body (two layers, opposite directions)
-            for (c in 0..1) {
-                Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, 0f, plateY, 0f)
-                Matrix.rotateM(model, 0, (if (c == 0) 1f else -1f) * time * (45f + 20f * c), 0f, 1f, 0f)
-                val rad = (if (c == 0) 1.0f else 1.14f) * u
-                Matrix.scaleM(model, 0, rad, 1.73f * u * (1f + 0.08f * lvl), rad)
-                draw(beams, mvpOf(model), whiteTex, rr, rg, rb, (if (c == 0) 0.55f else 0.35f) * dim * ringAmt)
-            }
-
-            // 4) scan rings rising from the plate through the body
-            for (k in 0..3) {
-                val ph = (time * 0.35f + k * 0.25f) % 1f
-                Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, 0f, plateY + ph * 1.7f * u, 0f)
-                Matrix.rotateM(model, 0, -80f, 1f, 0f, 0f)
-                Matrix.rotateM(model, 0, (if (k % 2 == 0) 1f else -1f) * time * 40f, 0f, 0f, 1f)
-                val rs = 1.0f * u
-                Matrix.scaleM(model, 0, rs, rs, rs)
-                draw(holoRing, mvpOf(model), whiteTex, rr, rg, rb, sin(PI.toFloat() * ph) * 0.8f * dim * ringAmt)
-            }
-
-            // 5) dashed energy rings on the plate
-            for (r in 0..2) {
-                Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, 0f, plateY, 0f)
-                Matrix.rotateM(model, 0, -80f, 1f, 0f, 0f)
-                Matrix.rotateM(model, 0, (if (r % 2 == 0) 1f else -1f) * time * (25f + 15f * r), 0f, 0f, 1f)
-                val rs = (1.0f + 0.3f * r + 0.06f * lvl) * u
-                Matrix.scaleM(model, 0, rs, rs, rs)
-                draw(holoRing, mvpOf(model), whiteTex, rr, rg, rb, (0.9f - 0.2f * r) * dim * ringAmt)
-            }
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         }
 
