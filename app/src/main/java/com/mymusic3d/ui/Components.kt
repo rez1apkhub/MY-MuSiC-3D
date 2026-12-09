@@ -1,0 +1,293 @@
+package com.mymusic3d.ui
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mymusic3d.data.ArtLoader
+import com.mymusic3d.data.Song
+import kotlin.math.roundToInt
+
+fun fmt(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Neon glassmorphism container: coloured glow, gradient rim light, translucent fill. */
+@Composable
+fun Glass(modifier: Modifier = Modifier, corner: Dp = 24.dp, content: @Composable BoxScope.() -> Unit) {
+    val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier
+            .shadow(10.dp, shape, ambientColor = a1.copy(0.6f), spotColor = a2.copy(0.6f))
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color.White.copy(0.16f), a1.copy(0.10f), a2.copy(0.10f))))
+            .border(1.2.dp, Brush.linearGradient(listOf(a1.copy(0.9f), Color.White.copy(0.15f), a2.copy(0.9f))), shape),
+        content = content
+    )
+}
+
+/** Gradient glowing heading. */
+@Composable
+fun NeonTitle(text: String, size: TextUnit = 24.sp, modifier: Modifier = Modifier) {
+    val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    Text(
+        text, modifier,
+        style = TextStyle(
+            brush = Brush.linearGradient(listOf(Color.White, a1, a2)),
+            fontSize = size, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
+            shadow = Shadow(a1.copy(0.7f), blurRadius = 18f)
+        )
+    )
+}
+
+/** Cards tilt towards your finger in 3D while pressed. Does not consume touches. */
+fun Modifier.tilt3D(amount: Float = 14f): Modifier = composed {
+    var rx by remember { mutableFloatStateOf(0f) }
+    var ry by remember { mutableFloatStateOf(0f) }
+    val ax by animateFloatAsState(rx, spring(dampingRatio = 0.5f, stiffness = 300f), label = "rx")
+    val ay by animateFloatAsState(ry, spring(dampingRatio = 0.5f, stiffness = 300f), label = "ry")
+    this
+        .graphicsLayer { rotationX = ax; rotationY = ay; cameraDistance = 16f * density }
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val c = ev.changes.firstOrNull()
+                    if (c != null && c.pressed) {
+                        ry = ((c.position.x / size.width) - 0.5f) * amount
+                        rx = -((c.position.y / size.height) - 0.5f) * amount
+                    } else {
+                        rx = 0f; ry = 0f
+                    }
+                }
+            }
+        }
+}
+
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .clip(shape)
+            .background(if (selected) Brush.horizontalGradient(listOf(a1, a2)) else Brush.horizontalGradient(listOf(Color.White.copy(0.10f), Color.White.copy(0.06f))))
+            .border(1.dp, if (selected) Brush.horizontalGradient(listOf(Color.White.copy(0.6f), Color.White.copy(0.2f))) else Brush.horizontalGradient(listOf(a1.copy(0.55f), a2.copy(0.55f))), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.Black else Color.White)
+    }
+}
+
+@Composable
+fun ArtThumb(song: Song?, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, song?.id) {
+        value = if (song == null) null else ArtLoader.load(ctx, song)
+    }
+    Box(modifier.background(Color.White.copy(0.08f))) {
+        bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
+@Composable
+fun Spectrum(data: FloatArray, modifier: Modifier = Modifier, color: Color) {
+    val a2 = LocalAccent2.current
+    Canvas(modifier) {
+        val n = data.size
+        val gap = 3.dp.toPx()
+        val w = (size.width - gap * (n - 1)) / n
+        for (i in 0 until n) {
+            val h = (data[i].coerceIn(0f, 1f) * size.height).coerceAtLeast(4.dp.toPx())
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(a2, color.copy(alpha = 0.25f)), startY = size.height - h, endY = size.height),
+                topLeft = Offset(i * (w + gap), size.height - h),
+                size = Size(w, h),
+                cornerRadius = CornerRadius(w / 2)
+            )
+        }
+    }
+}
+
+/** 3D play/pause button with glowing pulse, gradient progress ring; tilts & bounces when pressed. */
+@Composable
+fun PlayButton3D(playing: Boolean, progress: Float, onClick: () -> Unit, size: Dp = 92.dp) {
+    val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "s")
+    val rot by animateFloatAsState(if (pressed) 22f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "r")
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.5f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
+    val glow = if (playing) pulse else 0.35f
+    Box(
+        Modifier
+            .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale; rotationX = rot; cameraDistance = 14f * density }
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(Brush.radialGradient(listOf(a1.copy(alpha = 0.5f * glow), Color.Transparent)), radius = this.size.minDimension / 2f)
+            val st = 5.dp.toPx()
+            val tl = Offset(st / 2, st / 2)
+            val sz = Size(this.size.width - st, this.size.height - st)
+            drawArc(Color.White.copy(0.14f), 0f, 360f, false, tl, sz, style = Stroke(st))
+            drawArc(Brush.linearGradient(listOf(a1, a2)), -90f, 360f * progress.coerceIn(0f, 1f), false, tl, sz, style = Stroke(st, cap = StrokeCap.Round))
+        }
+        Box(
+            Modifier
+                .padding(10.dp)
+                .fillMaxSize()
+                .shadow(16.dp, CircleShape, ambientColor = a1, spotColor = a2)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(lerp(a1, Color.White, 0.6f), a1, lerp(a2, Color.Black, 0.4f))))
+                .border(1.dp, Color.White.copy(0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(size * 0.42f))
+        }
+    }
+}
+
+@Composable
+fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onMore: () -> Unit) {
+    val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    val artShape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (current) Brush.horizontalGradient(listOf(a1.copy(0.28f), a2.copy(0.06f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ArtThumb(
+            song,
+            Modifier.size(50.dp).shadow(8.dp, artShape, ambientColor = a1, spotColor = a2).clip(artShape)
+                .border(1.dp, Brush.linearGradient(listOf(a1.copy(0.8f), a2.copy(0.8f))), artShape)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = if (current) a1 else Color.White)
+            Text("${song.artist} • ${fmt(song.duration)}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Color.White.copy(0.6f))
+        }
+        if (current) Icon(Icons.Rounded.GraphicEq, null, tint = a1, modifier = Modifier.size(20.dp))
+        if (fav) Icon(Icons.Rounded.Favorite, null, tint = a2, modifier = Modifier.size(18.dp))
+        IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, null, tint = Color.White.copy(0.8f)) }
+    }
+}
+
+/** Compact "previous / next song" card. */
+@Composable
+fun NeighborCard(label: String, song: Song?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val a1 = LocalAccent.current
+    Glass(modifier.clickable(enabled = song != null, onClick = onClick), corner = 16.dp) {
+        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArtThumb(song, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, fontSize = 9.sp, color = a1, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text(song?.title ?: "—", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** Vertical slider for EQ bands (-12..+12 dB). */
+@Composable
+fun VSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val a1 = LocalAccent.current
+    val a2 = LocalAccent2.current
+    val cb by rememberUpdatedState(onChange)
+    fun toValue(y: Float, h: Float): Float = (((1f - y / h) * 24f - 12f) * 2f).roundToInt() / 2f
+    Canvas(
+        modifier
+            .pointerInput(Unit) { detectTapGestures { cb(toValue(it.y, size.height.toFloat()).coerceIn(-12f, 12f)) } }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    cb(toValue(change.position.y, size.height.toFloat()).coerceIn(-12f, 12f))
+                }
+            }
+    ) {
+        val cx = size.width / 2
+        val track = 6.dp.toPx()
+        drawRoundRect(Color.White.copy(0.15f), Offset(cx - track / 2, 0f), Size(track, size.height), CornerRadius(track / 2))
+        val yv = (1f - (value + 12f) / 24f) * size.height
+        val y0 = size.height / 2
+        drawRoundRect(
+            Brush.verticalGradient(listOf(a1, a2.copy(0.6f))),
+            Offset(cx - track / 2, minOf(yv, y0)), Size(track, kotlin.math.abs(yv - y0)), CornerRadius(track / 2)
+        )
+        drawCircle(Brush.radialGradient(listOf(a1.copy(0.6f), Color.Transparent), center = Offset(cx, yv), radius = 20.dp.toPx()), 20.dp.toPx(), Offset(cx, yv))
+        drawCircle(Color.White, 9.dp.toPx(), Offset(cx, yv))
+        drawCircle(a1, 5.dp.toPx(), Offset(cx, yv))
+    }
+}
+
+/** Glowing, softly flickering developer credit shown under the hologram. */
+@Composable
+fun HoloCredit(modifier: Modifier = Modifier) {
+    val a1 = LocalAccent.current
+    val flick by rememberInfiniteTransition(label = "credit").animateFloat(0.72f, 1f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "f")
+    Glass(modifier, corner = 16.dp) {
+        Text(
+            "Developed by Md. Rezwanul Islam",
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(flick),
+            style = TextStyle(
+                brush = Brush.horizontalGradient(listOf(Color.White, a1, Color.White)),
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                shadow = Shadow(a1.copy(0.9f), blurRadius = 24f)
+            )
+        )
+    }
+}
