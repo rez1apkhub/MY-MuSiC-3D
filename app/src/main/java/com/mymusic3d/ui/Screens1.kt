@@ -43,14 +43,14 @@ private fun SoundQuickControls(onOpen: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             QuickSoundButton("BOOM Bass", enabled && boom, Modifier.weight(1f),
-                if (enabled && boom && status.ready && !status.bassActive) "!" else null) {
+                if (enabled && boom && status.ready && !status.bassActive) "!" else null, HoloColors.Amber) {
                 AudioFx.setBoom(!(enabled && boom))
             }
             QuickSoundButton("3D Sound", enabled && spatial, Modifier.weight(1f),
-                if (enabled && spatial && status.ready && !status.spatialActive) "!" else null) {
+                if (enabled && spatial && status.ready && !status.spatialActive) "!" else null, HoloColors.Violet) {
                 AudioFx.setSpatial(!(enabled && spatial))
             }
-            QuickSoundButton("Pure Audio", !enabled, Modifier.weight(1f)) { AudioFx.setEnabled(!enabled) }
+            QuickSoundButton("Pure Audio", !enabled, Modifier.weight(1f), tint = HoloColors.Mint) { AudioFx.setEnabled(!enabled) }
             IconButton(onClick = onOpen, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.GraphicEq, "Audio settings", tint = accent)
             }
@@ -59,17 +59,20 @@ private fun SoundQuickControls(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun QuickSoundButton(label: String, active: Boolean, modifier: Modifier, alert: String? = null, onClick: () -> Unit) {
-    val accent = LocalAccent.current
-    val shape = RoundedCornerShape(12.dp)
-    Box(modifier.heightIn(min = 44.dp).clip(shape)
-        .background(if (active) accent.copy(0.19f) else Color.Transparent)
-        .border(1.dp, if (active) accent.copy(0.8f) else Color.White.copy(0.10f), shape)
+private fun QuickSoundButton(
+    label: String, active: Boolean, modifier: Modifier, alert: String? = null,
+    tint: Color? = null, onClick: () -> Unit
+) {
+    val accent = tint ?: LocalAccent.current
+    Box(modifier.heightIn(min = 44.dp)
+        .holoSurface(12.dp, accent, lift = if (active) 3.dp else 0.dp,
+            strength = if (active) 1f else 0.12f)
+        .then(if (active) Modifier.border(1.5.dp, accent, RoundedCornerShape(12.dp)) else Modifier)
         .clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center) {
         Text(if (alert == null) label else "$label $alert", fontSize = 11.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = if (active) accent else Color.White.copy(0.82f), maxLines = 2, textAlign = TextAlign.Center)
+            color = if (active) accent else Color.White.copy(0.78f), maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
@@ -89,7 +92,7 @@ fun HomeScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onMore: (Song) -> U
         Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
             Column(Modifier.padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ArtThumb(current, Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)))
+                    ArtThumb(current, Modifier.size(50.dp).holoSurface(12.dp, accent, lift = 3.dp).padding(2.dp).clip(RoundedCornerShape(10.dp)))
                     Column(Modifier.weight(1f).clickable { onNav(Screen.Playing) }.padding(horizontal = 10.dp)) {
                         Text(current?.title ?: "Nothing playing", fontWeight = FontWeight.Bold,
                             fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -121,7 +124,7 @@ fun HomeScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onMore: (Song) -> U
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(recents.take(12)) { i, song ->
                     Column(Modifier.width(67.dp).clickable { vm.playList(recents, i) }) {
-                        ArtThumb(song, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
+                        ArtThumb(song, Modifier.size(64.dp).holoSurface(12.dp, HoloColors.Violet, lift = 2.dp).padding(2.dp).clip(RoundedCornerShape(10.dp)))
                         Text(song.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
@@ -172,7 +175,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onSleep: () -
             }
         }
         Spacer(Modifier.weight(1f)) // The rotating 3D vinyl is the only hero visual.
-        Glass(Modifier.fillMaxWidth(), corner = 24.dp) {
+        Glass(Modifier.fillMaxWidth(), corner = 24.dp, tint = LocalAccent.current) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
                 Text(current?.title ?: "Nothing playing", fontSize = 21.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -258,45 +261,58 @@ fun EqualizerScreen(onBack: () -> Unit) {
     val status by AudioFx.status.collectAsState()
     val bass by AudioFx.bass.collectAsState()
     val virt by AudioFx.virtualizer.collectAsState()
-    val reverb by AudioFx.reverb.collectAsState()
     val selected by AudioFx.selectedPreset.collectAsState()
     val custom by AudioFx.customPresets.collectAsState()
     var advanced by remember { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    val sc = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(0.2f))
+    val bassSlider = SliderDefaults.colors(thumbColor = HoloColors.Amber, activeTrackColor = HoloColors.Amber, inactiveTrackColor = Color.White.copy(0.2f))
+    val spatialSlider = SliderDefaults.colors(thumbColor = HoloColors.Violet, activeTrackColor = HoloColors.Violet, inactiveTrackColor = Color.White.copy(0.2f))
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SubHeader("Audio Lab", onBack)
-        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp, tint = HoloColors.Mint) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("PURE AUDIO", color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("Bypass EQ, bass, 3D and reverb", fontSize = 12.sp, color = Color.White.copy(0.68f))
+                        Text("PURE AUDIO", color = HoloColors.Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Bypass EQ, bass and 3D effects", fontSize = 12.sp, color = Color.White.copy(0.68f))
                     }
-                    Switch(!enabled, { AudioFx.setEnabled(!it) })
+                    Switch(!enabled, { AudioFx.setEnabled(!it) }, colors = SwitchDefaults.colors(checkedTrackColor = HoloColors.Mint, checkedThumbColor = HoloColors.Ink))
                 }
-                Text("Original source decoding; high-resolution PCM when supported. Not a bit-perfect DAC guarantee.",
-                    fontSize = 11.sp, color = Color.White.copy(0.65f))
+                Text("Clean original playback. High-resolution PCM when supported.",
+                    fontSize = 11.sp, color = Color.White.copy(0.72f))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Comfort", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HoloColors.Mint)
+                        Text("Gentle treble, balanced low end", fontSize = 11.sp, color = Color.White.copy(0.73f))
+                    }
+                    QuickSoundButton("Use Comfort", enabled && selected == "Comfort" && !boom && !spatial,
+                        Modifier.width(100.dp), tint = HoloColors.Mint) { AudioFx.setComfort() }
+                }
+                if (enabled && selected == "Comfort" && status.ready && !status.equalizerAvailable) {
+                    Text("Comfort EQ is unavailable on this device/session. Use Pure Audio.",
+                        fontSize = 11.sp, color = Color.White.copy(0.72f), modifier = Modifier.padding(top = 5.dp))
+                }
             }
         }
-        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp, tint = HoloColors.Amber) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("BOOM BASS", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Deep sub-bass + punch", fontSize = 12.sp, color = Color.White.copy(0.68f))
+                        Text("BOOM BASS", color = HoloColors.Amber, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Optional, shaped low-end emphasis", fontSize = 12.sp, color = Color.White.copy(0.68f))
                     }
-                    Switch(enabled && boom, { AudioFx.setBoom(it) })
+                    Switch(enabled && boom, { AudioFx.setBoom(it) }, colors = SwitchDefaults.colors(checkedTrackColor = HoloColors.Amber, checkedThumbColor = HoloColors.Ink))
                 }
                 if (enabled && boom) {
-                    Text("Intensity · ${bass / 10}%", color = accent, fontWeight = FontWeight.SemiBold)
-                    Slider(bass.toFloat(), { AudioFx.setBass(it.toInt()) }, valueRange = 0f..1000f, colors = sc)
+                    Text("Intensity · ${bass / 10}%", color = HoloColors.Amber, fontWeight = FontWeight.SemiBold)
+                    Slider(bass.toFloat(), { AudioFx.setBass(it.toInt()) }, valueRange = 0f..1000f, colors = bassSlider)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(350 to "Deep", 650 to "Punch", 1000 to "BOOM").forEach { (v, label) ->
-                            QuickSoundButton(label, bass == v, Modifier.weight(1f)) { AudioFx.setBass(v) }
+                            QuickSoundButton(label, bass == v, Modifier.weight(1f), tint = HoloColors.Amber) { AudioFx.setBass(v) }
                         }
                     }
                     val label = when {
@@ -310,22 +326,22 @@ fun EqualizerScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp, tint = HoloColors.Violet) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("3D SOUND", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Virtual surround · best with headphones", fontSize = 12.sp, color = Color.White.copy(0.68f))
+                        Text("3D SOUND", color = HoloColors.Violet, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Optional, moderated virtual surround", fontSize = 12.sp, color = Color.White.copy(0.68f))
                     }
-                    Switch(enabled && spatial, { AudioFx.setSpatial(it) })
+                    Switch(enabled && spatial, { AudioFx.setSpatial(it) }, colors = SwitchDefaults.colors(checkedTrackColor = HoloColors.Violet, checkedThumbColor = HoloColors.Ink))
                 }
                 if (enabled && spatial) {
                     if (!status.ready || status.spatialAdjustable) {
-                        Text("Width · ${virt / 10}%", color = accent, fontWeight = FontWeight.SemiBold)
-                        Slider(virt.toFloat(), { AudioFx.setVirtualizer(it.toInt()) }, valueRange = 0f..1000f, colors = sc)
+                        Text("Width · ${virt / 10}%", color = HoloColors.Violet, fontWeight = FontWeight.SemiBold)
+                        Slider(virt.toFloat(), { AudioFx.setVirtualizer(it.toInt()) }, valueRange = 0f..1000f, colors = spatialSlider)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(350 to "Natural", 700 to "Wide", 1000 to "Immersive").forEach { (v, label) ->
-                                QuickSoundButton(label, virt == v, Modifier.weight(1f)) { AudioFx.setVirtualizer(v) }
+                            listOf(300 to "Natural", 550 to "Wide", 800 to "Immersive").forEach { (v, label) ->
+                                QuickSoundButton(label, virt == v, Modifier.weight(1f), tint = HoloColors.Violet) { AudioFx.setVirtualizer(v) }
                             }
                         }
                         Spacer(Modifier.height(7.dp))
@@ -333,14 +349,14 @@ fun EqualizerScreen(onBack: () -> Unit) {
                     Text(when {
                         virt == 0 -> "Intensity is zero"
                         !status.ready -> "Waiting for playback"
-                        status.spatialActive && !status.spatialAdjustable -> "Fixed-strength virtualizer enabled"
+                        status.spatialAvailable && !status.spatialAdjustable -> "Fixed-strength effect skipped for clean playback"
                         status.spatialActive -> "Virtualizer enabled on current audio session"
                         else -> "Virtualizer unavailable on this device/session"
                     }, fontSize = 12.sp, color = if (status.spatialActive) accent else Color.White.copy(0.7f))
                 }
             }
         }
-        Text("Start at a moderate listening volume. Strong bass may distort on small speakers; lower the intensity if needed.",
+        Text("For longer sessions, listen at a comfortable volume. Pure Audio or Comfort keeps added effects minimal.",
             fontSize = 11.sp, color = Color.White.copy(0.66f), modifier = Modifier.padding(horizontal = 4.dp))
         Glass(Modifier.fillMaxWidth().clickable { advanced = !advanced }, corner = 16.dp) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -349,7 +365,7 @@ fun EqualizerScreen(onBack: () -> Unit) {
             }
         }
         if (advanced) {
-            if (!enabled) Text("Pure Audio is on. Changes are saved for when effects are enabled again.", fontSize = 12.sp)
+            if (!enabled) Text("Pure Audio is on. EQ adjustments are saved until effects are enabled. Comfort enables its own gentle EQ.", fontSize = 12.sp)
             if (status.ready && !status.equalizerAvailable) Text("Hardware equalizer unavailable on this audio session.", fontSize = 12.sp)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val all = AudioFx.builtinPresets.keys.toList() + custom.keys.toList()
@@ -371,10 +387,6 @@ fun EqualizerScreen(onBack: () -> Unit) {
                 }
             }
             Text("Requested EQ bands map to the device's actual EQ; gain is reduced for headroom.", fontSize = 11.sp, color = Color.White.copy(0.65f))
-            Text("Reverb", fontWeight = FontWeight.SemiBold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(AudioFx.reverbNames) { i, n -> Chip(n, i == reverb) { AudioFx.setReverb(i) } }
-            }
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -396,10 +408,17 @@ private fun SubHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 private fun SettingsRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
-    val a1 = LocalAccent.current
-    Glass(Modifier.fillMaxWidth().padding(vertical = 5.dp).tilt3D(6f).clickable(onClick = onClick), corner = 18.dp) {
+    val a1 = when (icon) {
+        Icons.Rounded.GraphicEq -> HoloColors.Violet
+        Icons.Rounded.LibraryMusic -> HoloColors.Cyan
+        Icons.Rounded.Palette -> HoloColors.Rose
+        Icons.Rounded.AccountCircle -> HoloColors.Blue
+        Icons.Rounded.Backup -> HoloColors.Mint
+        else -> LocalAccent.current
+    }
+    Glass(Modifier.fillMaxWidth().padding(vertical = 5.dp).tilt3D(6f).clickable(onClick = onClick), corner = 18.dp, tint = a1) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(a1.copy(0.2f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).holoSurface(14.dp, a1, lift = 2.dp), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = a1)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -473,7 +492,7 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
         SubHeader("Themes", onBack)
         Spacer(Modifier.height(8.dp))
         Themes.forEachIndexed { i, t ->
-            Glass(Modifier.fillMaxWidth().padding(vertical = 5.dp).tilt3D(6f).clickable { vm.setTheme(i) }, corner = 18.dp) {
+            Glass(Modifier.fillMaxWidth().padding(vertical = 5.dp).tilt3D(6f).clickable { vm.setTheme(i) }, corner = 18.dp, tint = if (i == AUTO_THEME) accent else t.color) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(if (i == AUTO_THEME) accent else t.color))
                     Spacer(Modifier.width(14.dp))

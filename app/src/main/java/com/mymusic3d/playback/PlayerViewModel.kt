@@ -472,7 +472,8 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
                     le.apply()
                     root.optJSONObject("fx")?.let { o ->
                         val fe = app.getSharedPreferences("fx", 0).edit()
-                        // Old backups predate the independent switches. Migrate their original strengths.
+                        // Old sound profiles are migrated to clean playback on reload.
+                        if (!o.has("sound_profile_revision")) fe.remove("sound_profile_revision")
                         if (!o.has("boom")) fe.remove("boom")
                         if (!o.has("spatial")) fe.remove("spatial")
                         o.keys().forEach { k ->

@@ -113,7 +113,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                 val showScene = screen == Screen.Home || screen == Screen.Playing
                 GLLayer(renderer, granted && showScene)
                 if (!showScene || !granted) {
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111C2A), Color(0xFF080D16), Color(0xFF070B12)))))
+                    HoloBackdrop(Modifier.fillMaxSize())
                 }
                 if (!granted) {
                     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -267,7 +267,7 @@ private fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit) {
     Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable(onClick = onOpen), corner = 20.dp) {
         Column {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArtThumb(current, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+                ArtThumb(current, Modifier.size(44.dp).holoSurface(12.dp, accent, lift = 2.dp).padding(2.dp).clip(RoundedCornerShape(10.dp)))
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(current?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     Text(current?.artist ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Color.White.copy(0.6f))
@@ -294,7 +294,7 @@ private fun PlayerHeader(minutes: Int) {
     )
     Row(
         Modifier.fillMaxWidth()
-            .background(Color(0xB8111D2A))
+            .holoSurface(0.dp, accent, lift = 0.dp, strength = 0.76f)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -352,12 +352,18 @@ private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             items.forEach { (s, icon, label) ->
                 val sel = s == current
+                val hue = when (s) {
+                    Screen.Home -> accent
+                    Screen.Playing -> HoloColors.Violet
+                    Screen.Library -> HoloColors.Cyan
+                    else -> HoloColors.Mint
+                }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                    .background(if (sel) accent.copy(0.14f) else Color.Transparent)
+                    .then(if (sel) Modifier.holoSurface(14.dp, hue, lift = 0.dp, strength = 0.9f) else Modifier)
                     .clickable { onNav(s) }.padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(icon, label, tint = if (sel) accent else Color.White.copy(0.66f), modifier = Modifier.size(22.dp))
-                    Text(label, fontSize = 11.sp, color = if (sel) accent else Color.White.copy(0.66f),
+                    Icon(icon, label, tint = if (sel) hue else hue.copy(0.65f), modifier = Modifier.size(22.dp))
+                    Text(label, fontSize = 11.sp, color = if (sel) hue else Color.White.copy(0.66f),
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }

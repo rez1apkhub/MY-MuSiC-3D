@@ -12,8 +12,8 @@ android {
         applicationId = "com.mymusic3d.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.7.1"
+        versionCode = 4
+        versionName = "1.8"
     }
 
     buildTypes {

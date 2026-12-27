@@ -22,6 +22,17 @@ val Themes = listOf(
 )
 const val AUTO_THEME = 6
 
+/** A stable, readable prism palette. Accent themes remain independent. */
+object HoloColors {
+    val Cyan = Color(0xFF57DDF7)
+    val Violet = Color(0xFFB69BFF)
+    val Rose = Color(0xFFF58CCB)
+    val Amber = Color(0xFFFFC277)
+    val Mint = Color(0xFF70EAB9)
+    val Blue = Color(0xFF88B7FF)
+    val Ink = Color(0xFF0A1225)
+}
+
 val LocalAccent = compositionLocalOf { Color(0xFF22D3EE) }
 val LocalAccent2 = compositionLocalOf { Color(0xFFE879F9) }
 

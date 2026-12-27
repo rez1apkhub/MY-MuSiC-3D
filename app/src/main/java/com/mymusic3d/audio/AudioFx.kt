@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
-import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import android.media.audiofx.Visualizer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,15 +13,15 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
 
-/** 10-band equalizer UI mapped onto the device's hardware EQ, plus bass/virtualizer/reverb and FFT visualizer. */
+/** 10-band equalizer UI mapped onto the device's hardware EQ, plus optional bass/virtualizer and a read-only FFT visualizer. */
 object AudioFx {
     val freqLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
-    val reverbNames = listOf("None", "Small Room", "Medium Room", "Large Room", "Medium Hall", "Large Hall", "Plate")
 
     val builtinPresets: Map<String, List<Float>> = linkedMapOf(
         "Flat" to List(10) { 0f },
-        "Bass Boost" to listOf(6f, 5.5f, 4.5f, 3f, 1.5f, 0f, 0f, 0f, 0f, 0f),
-        "Treble Boost" to listOf(0f, 0f, 0f, 0f, 0f, 1.5f, 3f, 4.5f, 5.5f, 6f),
+        "Comfort" to listOf(0.8f, 1f, 0.7f, 0.3f, 0f, 0f, -0.4f, -1f, -1.5f, -2f),
+        "Bass Boost" to listOf(4f, 4f, 3f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f),
+        "Treble Boost" to listOf(0f, 0f, 0f, 0f, 0f, 0.5f, 1f, 1.5f, 2f, 2.5f),
         "Rock" to listOf(5f, 4f, 3f, 1f, -1f, -1f, 1f, 3f, 4f, 5f),
         "Pop" to listOf(-1f, 1f, 3f, 4f, 3f, 0f, -1f, -1f, 1f, 2f),
         "Jazz" to listOf(3f, 2f, 1f, 2f, -2f, -2f, 0f, 1f, 2f, 3f),
@@ -32,12 +31,12 @@ object AudioFx {
     )
 
     val bands = MutableStateFlow(List(10) { 0f })
-    val enabled = MutableStateFlow(true)
+    val enabled = MutableStateFlow(false)
     // Separate switches preserve the last intensity when turned off or bypassed.
     val boom = MutableStateFlow(false)
     val spatial = MutableStateFlow(false)
-    val bass = MutableStateFlow(850)
-    val virtualizer = MutableStateFlow(700)
+    val bass = MutableStateFlow(350)
+    val virtualizer = MutableStateFlow(300)
     data class FxStatus(
         val ready: Boolean = false,
         val equalizerAvailable: Boolean = false,
@@ -49,7 +48,6 @@ object AudioFx {
         val spatialAdjustable: Boolean = false
     )
     val status = MutableStateFlow(FxStatus())
-    val reverb = MutableStateFlow(0)
     val selectedPreset = MutableStateFlow("Flat")
     val customPresets = MutableStateFlow<Map<String, List<Float>>>(emptyMap())
     val spectrum = MutableStateFlow(FloatArray(32))
@@ -58,7 +56,6 @@ object AudioFx {
     private var eq: Equalizer? = null
     private var bb: BassBoost? = null
     private var virt: Virtualizer? = null
-    private var rev: PresetReverb? = null
     private var viz: Visualizer? = null
     private var session = 0
     private val smooth = FloatArray(32)
@@ -69,14 +66,13 @@ object AudioFx {
         prefs = p
         bands.value = p.getString("bands", null)?.split(",")?.mapNotNull { it.toFloatOrNull()?.takeIf { n -> n.isFinite() }?.coerceIn(-12f, 12f) }
             ?.takeIf { it.size == 10 } ?: List(10) { 0f }
-        enabled.value = p.getBoolean("enabled", true)
+        enabled.value = p.getBoolean("enabled", false)
         val oldBass = p.getInt("bass", 0).coerceIn(0, 1000)
         val oldVirt = p.getInt("virt", 0).coerceIn(0, 1000)
         boom.value = p.getBoolean("boom", oldBass > 0)
         spatial.value = p.getBoolean("spatial", oldVirt > 0)
-        bass.value = if (p.contains("boom")) oldBass else oldBass.takeIf { it > 0 } ?: 850
-        virtualizer.value = if (p.contains("spatial")) oldVirt else oldVirt.takeIf { it > 0 } ?: 700
-        reverb.value = p.getInt("reverb", 0).coerceIn(0, reverbNames.lastIndex)
+        bass.value = if (p.contains("boom")) oldBass else oldBass.takeIf { it > 0 } ?: 350
+        virtualizer.value = if (p.contains("spatial")) oldVirt else oldVirt.takeIf { it > 0 } ?: 300
         selectedPreset.value = p.getString("preset", "Flat") ?: "Flat"
         p.getString("custom", "")?.split(";")?.forEach { entry ->
             val parts = entry.split(":")
@@ -84,6 +80,24 @@ object AudioFx {
                 val v = parts[1].split(",").mapNotNull { it.toFloatOrNull()?.takeIf { n -> n.isFinite() }?.coerceIn(-12f, 12f) }
                 if (v.size == 10) customPresets.value = customPresets.value + (parts[0] to v)
             }
+        }
+        // One-time clean-playback migration, including restores of old backups.
+        // Keep a previously active custom curve as a named preset before flattening.
+        if (p.getInt("sound_profile_revision", 0) < 2) {
+            if (bands.value.any { it != 0f }) {
+                var name = "Previous EQ"
+                var suffix = 2
+                while (name in customPresets.value) { name = "Previous EQ ${suffix++}" }
+                customPresets.value = customPresets.value + (name to bands.value.toList())
+            }
+            bands.value = List(10) { 0f }
+            selectedPreset.value = "Flat"
+            enabled.value = false
+            boom.value = false
+            spatial.value = false
+            bass.value = 350
+            virtualizer.value = 300
+            save()
         }
     }
 
@@ -102,7 +116,8 @@ object AudioFx {
             ?.putBoolean("spatial", spatial.value)
             ?.putInt("bass", bass.value)
             ?.putInt("virt", virtualizer.value)
-            ?.putInt("reverb", reverb.value)
+            ?.remove("reverb")
+            ?.putInt("sound_profile_revision", 2)
             ?.putString("preset", selectedPreset.value)
             ?.putString("custom", customPresets.value.entries.joinToString(";") { it.key + ":" + it.value.joinToString(",") })
             ?.apply()
@@ -117,7 +132,6 @@ object AudioFx {
         try { eq = Equalizer(0, sessionId) } catch (_: Throwable) {}
         try { bb = BassBoost(0, sessionId) } catch (_: Throwable) {}
         try { virt = Virtualizer(0, sessionId) } catch (_: Throwable) {}
-        try { rev = PresetReverb(0, sessionId) } catch (_: Throwable) {}
         applyAll()
         try {
             val v = Visualizer(sessionId)
@@ -167,19 +181,22 @@ object AudioFx {
         try { eq?.release() } catch (_: Throwable) {}
         try { bb?.release() } catch (_: Throwable) {}
         try { virt?.release() } catch (_: Throwable) {}
-        try { rev?.release() } catch (_: Throwable) {}
-        viz = null; eq = null; bb = null; virt = null; rev = null; session = 0
+        viz = null; eq = null; bb = null; virt = null; session = 0
         smooth.fill(0f); spectrum.value = FloatArray(32)
         status.value = FxStatus()
     }
 
     private fun applyAll() {
-        // EQ gain is applied before we enable the bass effect. Avoid boosting every band
-        // at full input level: the extra low end is relative to the mids/highs.
+        // Disable an old native fallback before enabling a controllable EQ.
+        // Never deliberately stack two bass processors.
+        if (enabled.value && runCatching { eq?.hasControl() == true }.getOrDefault(false)) {
+            runCatching { bb?.let { if (it.enabled && it.hasControl()) it.enabled = false } }
+        }
         val eqActive = applyEq()
-        val bassActive = applyBass()
+        val eqOccupied = eqActive || runCatching { eq?.enabled == true }.getOrDefault(true)
+        // On devices without working EQ, use only a conservative adjustable fallback.
+        val bassActive = applyBass(eqOccupied)
         val spatialActive = applyVirt()
-        applyReverb()
         status.value = FxStatus(
             ready = session > 0,
             equalizerAvailable = runCatching { eq?.hasControl() == true }.getOrDefault(false),
@@ -187,7 +204,7 @@ object AudioFx {
             spatialAvailable = runCatching { virt?.hasControl() == true }.getOrDefault(false),
             bassActive = enabled.value && boom.value && bass.value > 0 && (eqActive || bassActive),
             spatialActive = spatialActive,
-            bassAdjustable = runCatching { bb?.strengthSupported == true }.getOrDefault(false),
+            bassAdjustable = eqActive || runCatching { bb?.strengthSupported == true }.getOrDefault(false),
             spatialAdjustable = runCatching { virt?.strengthSupported == true }.getOrDefault(false)
         )
     }
@@ -197,7 +214,8 @@ object AudioFx {
         return try {
             val boost = enabled.value && boom.value && bass.value > 0
             val custom = bands.value.any { it != 0f }
-            if (!enabled.value || (!boost && !custom)) {
+            val nativeOccupied = if (boost) runCatching { bb?.enabled == true }.getOrDefault(true) else false
+            if (!enabled.value || (!boost && !custom) || nativeOccupied) {
                 e.enabled = false
                 return false
             }
@@ -213,15 +231,19 @@ object AudioFx {
             }
             e.enabled = true
             e.enabled && e.hasControl()
-        } catch (_: Throwable) { false }
+        } catch (_: Throwable) {
+            runCatching { if (e.hasControl()) e.enabled = false }
+            false
+        }
     }
 
-    private fun applyBass(): Boolean {
+    private fun applyBass(eqActive: Boolean): Boolean {
         val e = bb ?: return false
         return try {
-            val active = enabled.value && boom.value && bass.value > 0
-            if (active && e.strengthSupported) e.setStrength(bass.value.toShort())
-            e.enabled = active // fixed-strength devices can still enable the effect
+            val requested = enabled.value && boom.value && bass.value > 0
+            val active = SoundProfile.useNativeBass(requested, eqActive, e.strengthSupported)
+            if (active) e.setStrength(SoundProfile.nativeBassStrength(bass.value))
+            e.enabled = active
             active && e.enabled && e.hasControl()
         } catch (_: Throwable) { false }
     }
@@ -229,15 +251,12 @@ object AudioFx {
     private fun applyVirt(): Boolean {
         val e = virt ?: return false
         return try {
-            val active = enabled.value && spatial.value && virtualizer.value > 0
-            if (active && e.strengthSupported) e.setStrength(virtualizer.value.toShort())
+            // Avoid activating an unknown fixed-strength spatial effect.
+            val active = enabled.value && spatial.value && virtualizer.value > 0 && e.strengthSupported
+            if (active) e.setStrength(SoundProfile.nativeSpatialStrength(virtualizer.value))
             e.enabled = active
             active && e.enabled && e.hasControl()
         } catch (_: Throwable) { false }
-    }
-
-    private fun applyReverb() {
-        try { rev?.let { it.preset = reverb.value.toShort(); it.enabled = enabled.value && reverb.value != 0 } } catch (_: Throwable) {}
     }
 
     fun setBand(i: Int, db: Float) {
@@ -248,6 +267,7 @@ object AudioFx {
     }
 
     fun applyPreset(name: String) {
+        if (name == "Comfort") { setComfort(); return }
         val v = builtinPresets[name] ?: customPresets.value[name] ?: return
         bands.value = v
         selectedPreset.value = name
@@ -269,15 +289,22 @@ object AudioFx {
     fun setEnabled(on: Boolean) { enabled.value = on; applyAll(); save() }
     fun setBoom(on: Boolean) {
         boom.value = on
-        if (on) { enabled.value = true; if (bass.value == 0) bass.value = 850 }
+        if (on) { enabled.value = true; if (bass.value == 0) bass.value = 350 }
         applyAll(); save()
     }
     fun setSpatial(on: Boolean) {
         spatial.value = on
-        if (on) { enabled.value = true; if (virtualizer.value == 0) virtualizer.value = 700 }
+        if (on) { enabled.value = true; if (virtualizer.value == 0) virtualizer.value = 300 }
         applyAll(); save()
     }
     fun setBass(v: Int) { bass.value = v.coerceIn(0, 1000); applyAll(); save() }
     fun setVirtualizer(v: Int) { virtualizer.value = v.coerceIn(0, 1000); applyAll(); save() }
-    fun setReverb(i: Int) { reverb.value = i.coerceIn(0, reverbNames.lastIndex); applyAll(); save() }
+    fun setComfort() {
+        enabled.value = true
+        boom.value = false
+        spatial.value = false
+        bands.value = builtinPresets.getValue("Comfort")
+        selectedPreset.value = "Comfort"
+        applyAll(); save()
+    }
 }

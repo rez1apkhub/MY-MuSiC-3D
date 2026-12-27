@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -53,20 +54,98 @@ fun fmt(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-/** Neon glassmorphism container: coloured glow, gradient rim light, translucent fill. */
+/**
+ * Cached prismatic glass: translucent tinted body, soft edge lighting,
+ * a diagonal specular wash and a fine inner bevel. No expensive background blur.
+ */
 @Composable
-fun Glass(modifier: Modifier = Modifier, corner: Dp = 24.dp, content: @Composable BoxScope.() -> Unit) {
-    val a1 = LocalAccent.current
+fun Modifier.holoSurface(
+    corner: Dp = 24.dp,
+    tint: Color? = null,
+    lift: Dp = 6.dp,
+    strength: Float = 1f
+): Modifier {
+    val a1 = tint ?: LocalAccent.current
     val a2 = LocalAccent2.current
+    val power = strength.coerceIn(0f, 1f)
     val shape = RoundedCornerShape(corner)
-    Box(
-        modifier
-            .shadow(4.dp, shape, ambientColor = a1.copy(0.22f), spotColor = a2.copy(0.22f))
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xE0202B3B), Color(0xD9141D2B), Color(0xD9111827))))
-            .border(1.dp, Brush.linearGradient(listOf(a1.copy(0.42f), Color.White.copy(0.15f), a2.copy(0.32f))), shape),
-        content = content
-    )
+    val deep = HoloColors.Ink
+    val lifted = if (lift > 0.dp) this.shadow(
+        lift, shape, ambientColor = a1.copy(0.27f), spotColor = a2.copy(0.30f)
+    ) else this
+    return lifted
+        .clip(shape)
+        .background(Brush.linearGradient(listOf(
+            lerp(deep, a1, 0.18f + 0.20f * power).copy(0.88f),
+            lerp(deep, a2, 0.11f + 0.12f * power).copy(0.84f),
+            lerp(deep, HoloColors.Violet, 0.10f + 0.09f * power).copy(0.94f)
+        )))
+        .drawWithCache {
+            val radius = corner.toPx().coerceAtMost(size.minDimension / 2f)
+            val sheen = Brush.linearGradient(
+                0f to Color.White.copy(0.06f + 0.12f * power),
+                0.38f to Color.White.copy(0.025f),
+                0.72f to Color.Transparent,
+                start = Offset.Zero, end = Offset(size.width * 0.80f, size.height)
+            )
+            val inset = 2.dp.toPx()
+            val rim = Brush.linearGradient(listOf(
+                Color.White.copy(0.18f + 0.12f * power),
+                Color.Transparent,
+                a2.copy(0.12f + 0.16f * power)
+            ))
+            onDrawBehind {
+                drawRoundRect(sheen, cornerRadius = CornerRadius(radius))
+                if (size.width > inset * 2 && size.height > inset * 2) {
+                    drawRoundRect(rim, topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2, size.height - inset * 2),
+                        cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f)),
+                        style = Stroke(0.7.dp.toPx()))
+                }
+            }
+        }
+        .border(1.1.dp, Brush.linearGradient(listOf(
+            a1.copy(0.50f + 0.32f * power),
+            Color.White.copy(0.18f + 0.18f * power),
+            a2.copy(0.36f + 0.28f * power),
+            HoloColors.Rose.copy(0.30f + 0.18f * power)
+        )), shape)
+}
+
+@Composable
+fun Glass(
+    modifier: Modifier = Modifier, corner: Dp = 24.dp,
+    tint: Color? = null, lift: Dp = 6.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier.holoSurface(corner, tint, lift), content = content)
+}
+
+/** Static aurora for Library, Settings and Audio Lab; brushes cached by size/theme. */
+@Composable
+fun HoloBackdrop(modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    val secondary = LocalAccent2.current
+    Box(modifier.background(Brush.verticalGradient(listOf(
+        Color(0xFF111A32), Color(0xFF111026), Color(0xFF070D1A)
+    ))).drawWithCache {
+        val radius = size.maxDimension.coerceAtLeast(1f)
+        val first = Brush.radialGradient(
+            listOf(accent.copy(0.30f), accent.copy(0.09f), Color.Transparent),
+            center = Offset(0f, size.height * 0.12f), radius = radius * 0.72f
+        )
+        val second = Brush.radialGradient(
+            listOf(secondary.copy(0.26f), HoloColors.Violet.copy(0.10f), Color.Transparent),
+            center = Offset(size.width, size.height * 0.53f), radius = radius * 0.65f
+        )
+        val third = Brush.radialGradient(
+            listOf(HoloColors.Mint.copy(0.19f), Color.Transparent),
+            center = Offset(size.width * 0.10f, size.height * 0.98f), radius = radius * 0.45f
+        )
+        onDrawBehind {
+            drawRect(first); drawRect(second); drawRect(third)
+        }
+    })
 }
 
 /** Gradient glowing heading. */
@@ -77,7 +156,7 @@ fun NeonTitle(text: String, size: TextUnit = 24.sp, modifier: Modifier = Modifie
     Text(
         text, modifier,
         style = TextStyle(
-            brush = Brush.linearGradient(listOf(Color.White, a1.copy(0.9f))),
+            brush = Brush.linearGradient(listOf(Color.White, a1, a2)),
             fontSize = size, fontWeight = FontWeight.Bold, letterSpacing = 0.15.sp
         )
     )
@@ -115,8 +194,8 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(shape)
-            .background(if (selected) Brush.horizontalGradient(listOf(a1, a2)) else Brush.horizontalGradient(listOf(Color.White.copy(0.10f), Color.White.copy(0.06f))))
-            .border(1.dp, if (selected) Brush.horizontalGradient(listOf(Color.White.copy(0.6f), Color.White.copy(0.2f))) else Brush.horizontalGradient(listOf(a1.copy(0.55f), a2.copy(0.55f))), shape)
+            .background(if (selected) Brush.linearGradient(listOf(lerp(a1, Color.White, 0.30f), a1, lerp(a2, Color.White, 0.20f))) else Brush.linearGradient(listOf(a1.copy(0.15f), a2.copy(0.08f))))
+            .border(1.dp, if (selected) Brush.horizontalGradient(listOf(Color.White.copy(0.85f), a2)) else Brush.horizontalGradient(listOf(a1.copy(0.38f), a2.copy(0.44f))), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -163,7 +242,7 @@ fun PlayButton3D(playing: Boolean, progress: Float, onClick: () -> Unit, size: D
     val pressed by src.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "s")
     val rot by animateFloatAsState(if (pressed) 22f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "r")
-    val glow = if (playing) 0.55f else 0.25f
+    val glow = if (playing) 0.86f else 0.42f
     Box(
         Modifier
             .size(size)
@@ -176,17 +255,18 @@ fun PlayButton3D(playing: Boolean, progress: Float, onClick: () -> Unit, size: D
             val st = 5.dp.toPx()
             val tl = Offset(st / 2, st / 2)
             val sz = Size(this.size.width - st, this.size.height - st)
-            drawArc(Color.White.copy(0.14f), 0f, 360f, false, tl, sz, style = Stroke(st))
-            drawArc(Brush.linearGradient(listOf(a1, a2)), -90f, 360f * progress.coerceIn(0f, 1f), false, tl, sz, style = Stroke(st, cap = StrokeCap.Round))
+            val prism = Brush.sweepGradient(listOf(a1, HoloColors.Violet, HoloColors.Rose, HoloColors.Mint, a1))
+            drawArc(prism, 0f, 360f, false, tl, sz, alpha = 0.34f, style = Stroke(st))
+            drawArc(prism, -90f, 360f * progress.coerceIn(0f, 1f), false, tl, sz, style = Stroke(st, cap = StrokeCap.Round))
         }
         Box(
             Modifier
                 .padding(10.dp)
                 .fillMaxSize()
-                .shadow(7.dp, CircleShape, ambientColor = a1.copy(0.5f), spotColor = a2.copy(0.4f))
+                .shadow(9.dp, CircleShape, ambientColor = a1.copy(0.65f), spotColor = a2.copy(0.65f))
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(lerp(a1, Color.White, 0.6f), a1, lerp(a2, Color.Black, 0.4f))))
-                .border(1.dp, Color.White.copy(0.6f), CircleShape),
+                .background(Brush.linearGradient(listOf(Color.White, lerp(a1, Color.White, 0.25f), a1, lerp(a2, Color.White, 0.28f))))
+                .border(1.3.dp, Brush.linearGradient(listOf(Color.White.copy(0.9f), a1, a2)), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(size * 0.42f))
@@ -203,7 +283,7 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (current) Brush.horizontalGradient(listOf(a1.copy(0.28f), a2.copy(0.06f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .then(if (current) Modifier.holoSurface(16.dp, a1, lift = 0.dp) else Modifier.background(Color.White.copy(0.025f)))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
