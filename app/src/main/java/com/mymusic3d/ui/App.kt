@@ -336,35 +336,39 @@ private fun PlayerHeader(minutes: Int) {
 
 @Composable
 private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
-    val accent = LocalAccent.current
     val items: List<Triple<Screen, ImageVector, String>> = listOf(
         Triple(Screen.Home, Icons.Rounded.Home, "Home"),
         Triple(Screen.Playing, Icons.Rounded.Album, "Playing"),
         Triple(Screen.Library, Icons.Rounded.LibraryMusic, "Library"),
         Triple(Screen.Settings, Icons.Rounded.Settings, "Settings")
     )
+    val tabColors = listOf(Color(0xFF22D3EE), Color(0xFFE879F9), Color(0xFFFBBF24), Color(0xFF34D399))
     val current = when (screen) {
         Screen.Home, Screen.Playing, Screen.Library -> screen
         Screen.Queue, Screen.Lyrics -> Screen.Playing
         else -> Screen.Settings
     }
-    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).navigationBarsPadding(), corner = 22.dp) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            items.forEach { (s, icon, label) ->
+    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).navigationBarsPadding(), corner = 28.dp) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            items.forEachIndexed { n, (s, icon, label) ->
                 val sel = s == current
-                val hue = when (s) {
-                    Screen.Home -> accent
-                    Screen.Playing -> HoloColors.Violet
-                    Screen.Library -> HoloColors.Cyan
-                    else -> HoloColors.Mint
-                }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                    .then(if (sel) Modifier.holoSurface(14.dp, hue, lift = 0.dp, strength = 0.9f) else Modifier)
-                    .clickable { onNav(s) }.padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(icon, label, tint = if (sel) hue else hue.copy(0.65f), modifier = Modifier.size(22.dp))
-                    Text(label, fontSize = 11.sp, color = if (sel) hue else Color.White.copy(0.66f),
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                val tc = tabColors[n]
+                val lift by animateFloatAsState(if (sel) -4f else 0f, spring(dampingRatio = 0.5f), label = "lift")
+                val sc by animateFloatAsState(if (sel) 1.15f else 1f, spring(dampingRatio = 0.5f), label = "sc")
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).clickable { onNav(s) }.padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier
+                            .graphicsLayer { translationY = lift * density; scaleX = sc; scaleY = sc }
+                            .size(32.dp)
+                            .background(if (sel) Brush.radialGradient(listOf(tc.copy(0.55f), Color.Transparent)) else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent)), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, null, tint = if (sel) Color.White else tc.copy(0.85f))
+                    }
+                    Text(label, fontSize = 11.sp, color = tc, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
                 }
             }
         }
