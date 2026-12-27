@@ -116,3 +116,9 @@ Restores classic Home/Playing layouts, multicolor navigation, translucent neon g
 - Library search and filter apply to tracks in all categories and inside collection details. File-extension type, track duration, favorite-only and order options combine; active filters can be removed individually or all at once. Play all / shuffle / track taps use the filtered list. Default order preserves the order of playlists and recent history. Filename extensions are not a claim about decoder codec. New unit tests cover combined filters, edge cases, extension parsing and sequence order.
 - Refined prismatic glass depth, gradient lighting, selected navigation, track rows, lyrics, queue, album tiles and filter controls. No new media, no changes to V2.0 sound profiles, Android permissions, app ID or signing.
 - Version code 7. Existing GitHub Actions build remains the APK and JUnit gate. Actual OpenGL rendering, seeking and filtering must be verified on Android after deployment.
+
+## V2.2 — Split Home / Single-Screen Dashboard
+- Home has a bounded, weighted layout without vertical or horizontal page scrolling. The upper area is split: hologram/vinyl on the left, BOOM Bass, 3D Sound, Pure Audio and Equalizer on the right.
+- The GL viewport is measured only inside the left visual area. Both visual modes and all previous audio controls remain available.
+- Compact now-playing details, seek/times, playback, favorite/menu, previous/next, lyrics, queue, sleep and recent preview fit the portrait dashboard. Two recent tracks are displayed directly; tap Recent for the complete list (including shuffle-all) in a dialog.
+- Layout proportions adapt to the available Home height. The V2.1 audio engine, filters, header credit, app ID and signing remain unchanged. Version code 8; physical-device rendering/build verification remains the deployment check.
