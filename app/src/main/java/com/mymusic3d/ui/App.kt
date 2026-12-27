@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,8 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
     val ctx = LocalContext.current
     val renderer = remember { SceneRenderer() }
     var screen by remember { mutableStateOf(Screen.Home) }
+    var vinylMode by rememberSaveable { mutableStateOf(false) }
+    val libraryState = rememberSaveableStateHolder()
     val current by vm.current.collectAsState()
     val playing by vm.isPlaying.collectAsState()
     val songs by vm.songs.collectAsState()
@@ -85,7 +89,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
     LaunchedEffect(art) { renderer.setLabel(art ?: ArtLoader.placeholder("MY MuSiC 3D")) }
     LaunchedEffect(accent) { renderer.setColors(accent.toArgb()) }
     SideEffect {
-        renderer.mode = when (screen) { Screen.Home -> 0; Screen.Playing -> 1; else -> 2 }
+        renderer.mode = if (vinylMode) 1 else 0
         renderer.playing = playing
     }
     LaunchedEffect(renderer, playing) {
@@ -102,7 +106,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
         screen = when (screen) {
             Screen.Equalizer -> eqReturn
             Screen.SettingsThemes, Screen.SettingsLibrary, Screen.SettingsHolo, Screen.SettingsBackup -> Screen.Settings
-            Screen.Queue, Screen.Lyrics -> Screen.Playing
+            Screen.Queue, Screen.Lyrics -> Screen.Home
             else -> Screen.Home
         }
     }
@@ -110,7 +114,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
     MyMusicTheme(accent) {
         Surface(Modifier.fillMaxSize(), color = Color.Transparent, contentColor = Color.White) {
             Box(Modifier.fillMaxSize()) {
-                val showScene = screen == Screen.Home || screen == Screen.Playing
+                val showScene = screen == Screen.Home
                 GLLayer(renderer, granted && showScene)
                 if (!showScene || !granted) {
                     HoloBackdrop(Modifier.fillMaxSize())
@@ -128,13 +132,17 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                         Box(Modifier.weight(1f)) {
                             Crossfade(targetState = screen, animationSpec = tween(150), label = "screen") { sc ->
                                 when (sc) {
-                                    Screen.Home -> HomeScreen(vm, go, { menuSong = it })
-                                    Screen.Playing -> NowPlayingScreen(vm, go, { sleepDialog = true })
-                                    Screen.Library -> LibraryScreen(vm) { menuSong = it }
+                                    Screen.Home -> HomeScreen(
+                                        vm = vm, onNav = go, onMore = { menuSong = it },
+                                        onSleep = { sleepDialog = true }, vinylMode = vinylMode,
+                                        onVisualMode = { vinylMode = it },
+                                        onHeroBounds = { x, y, w, h -> renderer.setHeroBounds(x, y, w, h) }
+                                    )
+                                    Screen.Library -> libraryState.SaveableStateProvider("library") { LibraryScreen(vm) { menuSong = it } }
                                     Screen.Equalizer -> EqualizerScreen(vm) { screen = eqReturn }
-                                    Screen.Queue -> QueueScreen(vm) { screen = Screen.Playing }
+                                    Screen.Queue -> QueueScreen(vm) { screen = Screen.Home }
                                     Screen.Settings -> SettingsHomeScreen(go)
-                                    Screen.Lyrics -> LyricsScreen(vm, actions.pickLrc) { screen = Screen.Playing }
+                                    Screen.Lyrics -> LyricsScreen(vm, actions.pickLrc) { screen = Screen.Home }
                                     Screen.SettingsThemes -> ThemesScreen(vm) { screen = Screen.Settings }
                                     Screen.SettingsLibrary -> LibrarySettingsScreen(vm) { screen = Screen.Settings }
                                     Screen.SettingsHolo -> HoloSettingsScreen(vm, actions) { screen = Screen.Settings }
@@ -142,10 +150,10 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                                 }
                             }
                         }
-                        if (screen != Screen.Home && screen != Screen.Playing && current != null) {
-                            MiniPlayer(vm) { screen = Screen.Playing }
+                        if (screen != Screen.Home && current != null) {
+                            MiniPlayer(vm) { screen = Screen.Home }
                         }
-                        BottomBar(screen) { screen = it }
+                        BottomBar(if (screen == Screen.Equalizer) eqReturn else screen) { screen = it }
                     }
                 }
 
@@ -246,9 +254,9 @@ private fun GLLayer(renderer: SceneRenderer, active: Boolean) {
             if (e == Lifecycle.Event.ON_RESUME) view.onResume() else if (e == Lifecycle.Event.ON_PAUSE) view.onPause()
         }
         owner.lifecycle.addObserver(ob)
-        onDispose { owner.lifecycle.removeObserver(ob) }
+        onDispose { owner.lifecycle.removeObserver(ob); view.onPause() }
     }
-    // Render at most ~30fps, only on the two screens that actually show 3D.
+    // Render at most ~30fps, only while the Home visual scene is visible.
     LaunchedEffect(view, owner, active) {
         if (active) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) { view.requestRender(); delay(33) }
@@ -338,27 +346,26 @@ private fun PlayerHeader(minutes: Int) {
 private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
     val items: List<Triple<Screen, ImageVector, String>> = listOf(
         Triple(Screen.Home, Icons.Rounded.Home, "Home"),
-        Triple(Screen.Playing, Icons.Rounded.Album, "Playing"),
         Triple(Screen.Library, Icons.Rounded.LibraryMusic, "Library"),
         Triple(Screen.Settings, Icons.Rounded.Settings, "Settings")
     )
-    val tabColors = listOf(Color(0xFF22D3EE), Color(0xFFE879F9), Color(0xFFFBBF24), Color(0xFF34D399))
+    val tabColors = listOf(HoloColors.Cyan, HoloColors.Amber, HoloColors.Mint)
     val current = when (screen) {
-        Screen.Home, Screen.Playing, Screen.Library -> screen
-        Screen.Queue, Screen.Lyrics -> Screen.Playing
+        Screen.Home, Screen.Library -> screen
+        Screen.Queue, Screen.Lyrics -> Screen.Home
         else -> Screen.Settings
     }
     Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).navigationBarsPadding(), corner = 28.dp) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items.forEachIndexed { n, (s, icon, label) ->
                 val sel = s == current
                 val tc = tabColors[n]
                 val lift by animateFloatAsState(if (sel) -1.5f else 0f, spring(dampingRatio = 0.5f), label = "lift")
                 val sc by animateFloatAsState(if (sel) 1.05f else 1f, spring(dampingRatio = 0.5f), label = "sc")
                 Column(
-                    Modifier
+                    Modifier.weight(1f)
                         .then(if (sel) Modifier.selectedPanel(16.dp, tc) else Modifier.clip(RoundedCornerShape(16.dp)))
-                        .clickable { onNav(s) }.padding(horizontal = 12.dp, vertical = 2.dp),
+                        .clickable { onNav(s) }.padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(

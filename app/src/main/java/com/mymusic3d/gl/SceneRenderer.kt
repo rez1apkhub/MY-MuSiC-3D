@@ -15,9 +15,9 @@ import kotlin.math.*
 
 /**
  * OpenGL ES 2.0 scene:
- *  mode 0 = Home    : ring of floating, reflective 3D album covers + dynamic gradient
- *  mode 1 = Playing : tilted 3D vinyl record spinning with tonearm (album art on the label)
- *  mode 2 = Other   : dimmed ring in the background
+ *  mode 0 = Home hologram
+ *  mode 1 = Home vinyl record with the current album on its label
+ * Both modes share the same measured Home hero region; there is no separate player page.
  * Smooth cross-transitions between modes. Audio level (0..1) makes the scene pulse.
  */
 class SceneRenderer : GLSurfaceView.Renderer {
@@ -94,7 +94,15 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private val model = FloatArray(16); private val tmp = FloatArray(16); private val plane = FloatArray(16)
     private val idm = FloatArray(16)
     private val bgData = FloatArray(36)
+    private data class HeroBounds(val x: Int, val y: Int, val width: Int, val height: Int)
+    @Volatile private var heroBounds: HeroBounds? = null
+    private var surfaceWidth = 1
+    private var surfaceHeight = 1
+    private var lastViewport: HeroBounds? = null
     private var aspect = 0.5f
+    fun setHeroBounds(x: Int, y: Int, width: Int, height: Int) {
+        if (width > 0 && height > 0) heroBounds = HeroBounds(x, y, width, height)
+    }
     private var lastNs = System.nanoTime()
     private var time = 0f
     private var spin = 0f; private var spinVel = 0f
@@ -169,11 +177,10 @@ class SceneRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
-        GLES20.glViewport(0, 0, w, h)
-        aspect = w.toFloat() / max(1, h)
-        Matrix.perspectiveM(proj, 0, 45f, aspect, 1f, 30f)
-        Matrix.setLookAtM(view, 0, 0f, 0.6f, 8.5f, 0f, 0.2f, 0f, 0f, 1f, 0f)
-        Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+        surfaceWidth = w.coerceAtLeast(1)
+        surfaceHeight = h.coerceAtLeast(1)
+        lastViewport = null
+        GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
     }
 
     private fun texParams() {
@@ -372,8 +379,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
         holoSpin = (holoSpin + (28f + level * 16f) * dt) % 360f
         armAng += ((if (playing) -30f else -3f) - armAng) * min(1f, dt * 3f)
         val lvl = level
-        val fit = min(1f, aspect / 0.46f)
-
+        GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(prog)
         GLES20.glUniform1f(uTime, time % 200f)
@@ -390,6 +396,24 @@ class SceneRenderer : GLSurfaceView.Renderer {
         bg.update(bgData)
         draw(bg, idm, whiteTex)
 
+        // The Compose hero coordinates are top-left based; OpenGL uses bottom-left.
+        // Keep the animated objects strictly in the measured hero, no overlap with
+        // the controls, header or bottom navigation, even on small screens.
+        val requested = heroBounds ?: return
+        val x = requested.x.coerceIn(0, surfaceWidth - 1)
+        val topY = requested.y.coerceIn(0, surfaceHeight - 1)
+        val width = requested.width.coerceIn(1, surfaceWidth - x)
+        val height = requested.height.coerceIn(1, surfaceHeight - topY)
+        val viewport = HeroBounds(x, surfaceHeight - topY - height, width, height)
+        GLES20.glViewport(viewport.x, viewport.y, viewport.width, viewport.height)
+        if (viewport != lastViewport) {
+            lastViewport = viewport
+            aspect = width.toFloat() / height
+            Matrix.perspectiveM(proj, 0, 38f, aspect, 1f, 30f)
+            Matrix.setLookAtM(view, 0, 0f, 1.75f, 6.8f, 0f, 1.12f, 0f, 0f, 1f, 0f)
+            Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+        }
+        val fit = min(1f, aspect / 1.12f)
         val acc = accentRgb
 
         // --- floating glow particles ---
@@ -415,12 +439,12 @@ class SceneRenderer : GLSurfaceView.Renderer {
             for (i in 0 until 32) {
                 val tgt = if (playing && i < sp.size) sp[i] else 0f
                 barVals[i] += (tgt - barVals[i]) * min(1f, dt * 14f)
-                val h = (0.06f + barVals[i] * 1.8f) * barAmt
+                val h = (0.035f + barVals[i] * 0.53f) * barAmt * fit
                 Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, 0f, -1.6f, 0f)
+                Matrix.translateM(model, 0, 0f, -0.12f, 0f)
                 Matrix.rotateM(model, 0, 360f * i / 32 + time * 5f, 0f, 1f, 0f)
-                Matrix.translateM(model, 0, 0f, 0f, 4.3f)
-                Matrix.scaleM(model, 0, 0.2f * fit, h, 0.2f * fit)
+                Matrix.translateM(model, 0, 0f, 0f, 1.9f * fit)
+                Matrix.scaleM(model, 0, 0.075f * fit, h, 0.075f * fit)
                 val br = 0.5f + 0.5f * barVals[i]
                 draw(cube, mvpOf(model), whiteTex, acc[0] * br + 0.1f, acc[1] * br + 0.1f, acc[2] * br + 0.1f, 0.71f * barAmt)
             }
@@ -432,15 +456,20 @@ class SceneRenderer : GLSurfaceView.Renderer {
             val dim = if (md == 2 || md == 3) 0.5f else 1f
             val bigK = 1f + 0.45f * bigAmt
             val u = ringAmt * fit * bigK
-            val cy = 1.82f - 0.3f * bigAmt + sin(time * 1.1f) * 0.05f - (1f - ringAmt)
+            val cy = 1.47f - 0.3f * bigAmt + sin(time * 1.1f) * 0.05f - (1f - ringAmt)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE) // additive = glowing light
-            // dashed energy rings under the hologram
+            // Soft illuminated base, then two fine prismatic rims.
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, 0f, cy - 1.29f * u, 0f)
+            Matrix.rotateM(model, 0, -82f, 1f, 0f, 0f)
+            Matrix.scaleM(model, 0, 1.85f * u, 1.85f * u, 1f)
+            draw(holoGlow, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], 0.26f * dim * ringAmt)
             for (r in 0..1) {
                 Matrix.setIdentityM(model, 0)
                 Matrix.translateM(model, 0, 0f, cy - 1.3f * u, 0f)
                 Matrix.rotateM(model, 0, -72f, 1f, 0f, 0f)
                 Matrix.rotateM(model, 0, (if (r % 2 == 0) 1f else -1f) * time * (25f + 15f * r), 0f, 0f, 1f)
-                val rs = (1.5f + 0.55f * r + 0.08f * lvl) * u
+                val rs = (1.42f + 0.36f * r + 0.05f * lvl) * u
                 Matrix.scaleM(model, 0, rs, rs, rs)
                 draw(holoRing, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], (0.75f - 0.20f * r) * dim * ringAmt)
             }
@@ -455,7 +484,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
                 Matrix.translateM(model, 0, 0f, cy, 0f)
                 Matrix.rotateM(model, 0, holoSpin, 0f, 1f, 0f)
                 Matrix.translateM(model, 0, 0f, 0f, layerZ[li] * bigK)
-                val sc = 1.2f * u * (1f + 0.03f * lvl)
+                val sc = 1.32f * u * (1f + 0.02f * lvl)
                 Matrix.scaleM(model, 0, sc, sc, sc)
                 val al = layerA[li] * (0.3f + 0.7f * abs(facing)) * (if (facing < 0f) 0.75f else 1f) * flick * dim * ringAmt
                 draw(quad, mvpOf(model), holoTex, 0.85f, 0.95f, 1f, al)
@@ -468,7 +497,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
         if (vinylAmt > 0.01f) {
             val a = vinylAmt * fit * (1f + 0.025f * lvl)
             Matrix.setIdentityM(plane, 0)
-            Matrix.translateM(plane, 0, 0f, 1.8f - (1f - vinylAmt) * 0.8f, 0f)
+            Matrix.translateM(plane, 0, 0f, 1.18f - (1f - vinylAmt) * 0.45f, 0f)
             Matrix.rotateM(plane, 0, -52f, 1f, 0f, 0f)
             Matrix.rotateM(plane, 0, 5f * sin(time * 0.6f), 0f, 1f, 0f)
             Matrix.scaleM(plane, 0, a, a, a)

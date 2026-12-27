@@ -1,14 +1,9 @@
 package com.mymusic3d.ui
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -26,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -73,9 +67,9 @@ fun Modifier.holoSurface(
         ambientColor = a1.copy(0.40f), spotColor = Color.Black.copy(0.62f)) else this
     return lifted.clip(shape)
         .background(Brush.linearGradient(listOf(
-            lerp(HoloColors.Ink, a1, 0.27f * power).copy(0.82f * power),
-            a1.copy(0.13f * power),
-            a2.copy(0.23f * power),
+            lerp(HoloColors.Ink, a1, 0.33f * power).copy(0.87f * power),
+            a1.copy(0.17f * power),
+            a2.copy(0.28f * power),
             HoloColors.Ink.copy(0.64f * power)
         )))
         .drawWithCache {
@@ -90,10 +84,16 @@ fun Modifier.holoSurface(
                 start = Offset.Zero, end = Offset(size.width, size.height)
             )
             val bevel = Brush.linearGradient(listOf(
-                Color.White.copy(0.30f * power), a1.copy(0.10f * power),
-                Color.Transparent, Color.Black.copy(0.26f * power)
+                Color.White.copy(0.39f * power), a1.copy(0.14f * power),
+                Color.Transparent, Color.Black.copy(0.37f * power)
             ))
+            val bloom = Brush.radialGradient(
+                colors = listOf(a1.copy(0.16f * power), Color.Transparent),
+                center = Offset(size.width * 0.08f, 0f),
+                radius = (size.maxDimension * 0.78f).coerceAtLeast(1f)
+            )
             onDrawWithContent {
+                drawRect(bloom)
                 drawRect(gloss)
                 drawContent()
                 if (innerSize.width > 0f && innerSize.height > 0f) {
@@ -147,15 +147,15 @@ fun HoloBackdrop(modifier: Modifier = Modifier) {
     val accent = LocalAccent.current
     val secondary = LocalAccent2.current
     Box(modifier.background(Brush.verticalGradient(listOf(
-        Color(0xFF111A32), Color(0xFF111026), Color(0xFF070D1A)
+        Color(0xFF111F39), Color(0xFF131129), Color(0xFF080F20)
     ))).drawWithCache {
         val radius = size.maxDimension.coerceAtLeast(1f)
         val first = Brush.radialGradient(
-            listOf(accent.copy(0.30f), accent.copy(0.09f), Color.Transparent),
+            listOf(accent.copy(0.37f), accent.copy(0.10f), Color.Transparent),
             center = Offset(0f, size.height * 0.12f), radius = radius * 0.72f
         )
         val second = Brush.radialGradient(
-            listOf(secondary.copy(0.26f), HoloColors.Violet.copy(0.10f), Color.Transparent),
+            listOf(secondary.copy(0.32f), HoloColors.Violet.copy(0.12f), Color.Transparent),
             center = Offset(size.width, size.height * 0.53f), radius = radius * 0.65f
         )
         val third = Brush.radialGradient(
@@ -287,7 +287,7 @@ fun PlayButton3D(playing: Boolean, progress: Float, onClick: () -> Unit, size: D
                 .border(1.dp, Color.White.copy(0.6f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(size * 0.42f))
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(size * 0.42f))
         }
     }
 }
@@ -301,7 +301,7 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .then(if (current) Modifier.selectedPanel(16.dp, a1) else Modifier.background(Color.White.copy(0.025f)))
+            .then(if (current) Modifier.selectedPanel(16.dp, a1) else Modifier.holoSurface(16.dp, a1, lift = 0.dp, strength = 0.49f))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -325,8 +325,8 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
 /** Compact "previous / next song" card. */
 @Composable
 fun NeighborCard(label: String, song: Song?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val a1 = LocalAccent.current
-    Glass(modifier.clickable(enabled = song != null, onClick = onClick), corner = 16.dp) {
+    val a1 = if (label == "PREVIOUS") HoloColors.Blue else HoloColors.Rose
+    Glass(modifier.clickable(enabled = song != null, onClick = onClick), corner = 16.dp, tint = a1, lift = 2.dp) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             ArtThumb(song, Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)))
             Spacer(Modifier.width(8.dp))
@@ -367,30 +367,5 @@ fun VSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifi
         drawCircle(Brush.radialGradient(listOf(a1.copy(0.6f), Color.Transparent), center = Offset(cx, yv), radius = 20.dp.toPx()), 20.dp.toPx(), Offset(cx, yv))
         drawCircle(Color.White, 9.dp.toPx(), Offset(cx, yv))
         drawCircle(a1, 5.dp.toPx(), Offset(cx, yv))
-    }
-}
-
-/** Developer credit on a frosted, blurry-looking dark panel so it stays readable over the hologram. */
-@Composable
-fun HoloCredit(modifier: Modifier = Modifier) {
-    val a1 = LocalAccent.current
-    val flick by rememberInfiniteTransition(label = "credit").animateFloat(0.8f, 1f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "f")
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier
-            .shadow(12.dp, shape, ambientColor = a1, spotColor = a1)
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xCC0A1430), Color(0xE6050B1E))))
-            .border(1.dp, Brush.horizontalGradient(listOf(a1.copy(0.8f), Color.White.copy(0.2f), a1.copy(0.8f))), shape)
-    ) {
-        Text(
-            "Developed by Md. Rezwanul Islam",
-            Modifier.padding(horizontal = 16.dp, vertical = 7.dp).alpha(flick),
-            style = TextStyle(
-                brush = Brush.horizontalGradient(listOf(Color.White, a1, Color.White)),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                shadow = Shadow(a1.copy(0.9f), blurRadius = 24f)
-            )
-        )
     }
 }

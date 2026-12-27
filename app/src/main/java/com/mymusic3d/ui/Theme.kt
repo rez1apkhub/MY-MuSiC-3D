@@ -46,7 +46,9 @@ fun MyMusicTheme(accent: Color, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = accent, secondary = accent2, background = Color.Black,
-            surface = Color(0xFF111827), onSurface = Color.White, onBackground = Color.White
+            surface = Color(0xFF141F36), surfaceVariant = Color(0xFF25364F),
+            onSurface = Color.White, onSurfaceVariant = Color(0xFFD0DCEC), onBackground = Color.White,
+            primaryContainer = Color(0xFF203B51), onPrimaryContainer = Color.White
         )
     ) {
         CompositionLocalProvider(LocalAccent provides accent, LocalAccent2 provides accent2, content = content)

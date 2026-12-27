@@ -62,6 +62,7 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
     val isPlaying = MutableStateFlow(false)
     val positionMs = MutableStateFlow(0L)
     val durationMs = MutableStateFlow(0L)
+    val canSeek = MutableStateFlow(false)
     val shuffle = MutableStateFlow(false)
     val repeatMode = MutableStateFlow(Player.REPEAT_MODE_OFF)
     val queue = MutableStateFlow<List<Song>>(emptyList())
@@ -98,7 +99,8 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingNow: Boolean) { isPlaying.value = isPlayingNow; pushWidget(); if (!isPlayingNow) saveState() }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { syncCurrent(); updateSourceFormat(player.currentTracks); saveState() }
-            override fun onPlaybackStateChanged(playbackState: Int) { durationMs.value = player.duration.coerceAtLeast(0) }
+            override fun onPlaybackStateChanged(playbackState: Int) { refreshProgress() }
+            override fun onEvents(player: Player, events: Player.Events) { refreshProgress() }
             override fun onTracksChanged(tracks: Tracks) { updateSourceFormat(tracks) }
             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffle.value = enabled; updateNeighbors(); saveState() }
             override fun onRepeatModeChanged(mode: Int) { repeatMode.value = mode; updateNeighbors(); saveState() }
@@ -113,9 +115,7 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
             var playedMs = 0L
             var pausedMs = 0L
             while (true) {
-                positionMs.value = player.currentPosition.coerceAtLeast(0)
-                val d = player.duration
-                if (d > 0) durationMs.value = d
+                refreshProgress()
                 delay(200)
                 tick++
                 if (player.isPlaying) { playedMs += 200; pausedMs = 0 } else { pausedMs += 200; if (pausedMs > 600_000L) playedMs = 0 }
@@ -198,7 +198,7 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         if (s != null && s.id == current.value?.id) return
         current.value = s
         pushWidget()
-        durationMs.value = player.duration.coerceAtLeast(0)
+        refreshProgress()
         lyricsJob?.cancel()
         if (s == null) { lyrics.value = emptyList(); artBitmap.value = null; return }
         lyrics.value = emptyList()
@@ -241,7 +241,20 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
     fun previous() { player.seekToPrevious() }
-    fun seek(ms: Long) { player.seekTo(ms) }
+    private fun refreshProgress() {
+        val d = player.duration.coerceAtLeast(0L)
+        durationMs.value = d
+        positionMs.value = player.currentPosition.coerceAtLeast(0L).let { if (d > 0L) it.coerceAtMost(d) else 0L }
+        canSeek.value = player.isCurrentMediaItemSeekable && d > 0L && player.currentMediaItem != null
+    }
+    fun seek(ms: Long) {
+        val d = player.duration
+        if (d <= 0L || !player.isCurrentMediaItemSeekable || player.currentMediaItem == null) return
+        val target = ms.coerceIn(0L, d)
+        player.seekTo(target)
+        positionMs.value = target
+        saveState()
+    }
     fun toggleShuffle() { player.shuffleModeEnabled = !player.shuffleModeEnabled }
     fun cycleRepeat() {
         player.repeatMode = when (player.repeatMode) {
