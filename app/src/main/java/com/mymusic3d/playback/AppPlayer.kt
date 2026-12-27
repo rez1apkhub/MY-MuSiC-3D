@@ -3,7 +3,11 @@ package com.mymusic3d.playback
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import com.mymusic3d.audio.AudioFx
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import android.os.Build
 
 /** Single ExoPlayer shared by the UI and the MediaSession service. */
 object AppPlayer {
@@ -13,7 +17,14 @@ object AppPlayer {
         player ?: build(ctx.applicationContext).also { player = it }
     }
 
-    private fun build(c: Context): ExoPlayer = ExoPlayer.Builder(c)
+    // Higher precision PCM where the device/decoder supports it. Older devices
+    // retain the standard output for compatibility.
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun build(c: Context): ExoPlayer {
+        AudioFx.init(c)
+        val p = ExoPlayer.Builder(
+            c, DefaultRenderersFactory(c).setEnableAudioFloatOutput(Build.VERSION.SDK_INT >= 29)
+        )
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -24,4 +35,16 @@ object AppPlayer {
         .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
         .setWakeMode(C.WAKE_MODE_LOCAL)
         .build()
+        // The audio engine belongs to the shared player, not an Activity instance.
+        p.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                AudioFx.attach(audioSessionId)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) AudioFx.attach(p.audioSessionId)
+            }
+        })
+        AudioFx.attach(p.audioSessionId)
+        return p
+    }
 }

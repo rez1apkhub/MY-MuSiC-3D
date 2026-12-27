@@ -14,6 +14,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.Tracks
+import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -55,6 +57,7 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
     val songs = MutableStateFlow<List<Song>>(emptyList())
     val loading = MutableStateFlow(false)
     val current = MutableStateFlow<Song?>(null)
+    val sourceFormat = MutableStateFlow("")
     val isPlaying = MutableStateFlow(false)
     val positionMs = MutableStateFlow(0L)
     val durationMs = MutableStateFlow(0L)
@@ -93,14 +96,14 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingNow: Boolean) { isPlaying.value = isPlayingNow; pushWidget(); if (!isPlayingNow) saveState() }
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { syncCurrent(); saveState() }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { syncCurrent(); updateSourceFormat(player.currentTracks); saveState() }
             override fun onPlaybackStateChanged(playbackState: Int) { durationMs.value = player.duration.coerceAtLeast(0) }
+            override fun onTracksChanged(tracks: Tracks) { updateSourceFormat(tracks) }
             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffle.value = enabled; updateNeighbors(); saveState() }
             override fun onRepeatModeChanged(mode: Int) { repeatMode.value = mode; updateNeighbors(); saveState() }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) { syncQueue(); saveState() }
-            override fun onAudioSessionIdChanged(audioSessionId: Int) { AudioFx.attach(audioSessionId) }
         })
-        AudioFx.attach(player.audioSessionId)
+        updateSourceFormat(player.currentTracks)
         isPlaying.value = player.isPlaying
         shuffle.value = player.shuffleModeEnabled
         repeatMode.value = player.repeatMode
@@ -120,6 +123,33 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (tick % 25 == 0 && player.isPlaying) saveState()
             }
         }
+    }
+
+    /** Selected source track metadata, not a claim about the final DAC output. */
+    private fun updateSourceFormat(tracks: Tracks) {
+        var result = ""
+        loop@ for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i)) continue
+                val f = group.getTrackFormat(i)
+                val codec = when (f.sampleMimeType) {
+                    "audio/flac" -> "FLAC · Lossless source"
+                    "audio/alac" -> "ALAC · Lossless source"
+                    "audio/raw" -> "PCM · Uncompressed source"
+                    "audio/mpeg" -> "MP3"
+                    "audio/mp4a-latm" -> "AAC"
+                    "audio/opus" -> "Opus"
+                    "audio/vorbis" -> "Vorbis"
+                    else -> f.sampleMimeType?.substringAfter('/')?.uppercase() ?: "Audio"
+                }
+                val rate = if (f.sampleRate > 0) " · ${f.sampleRate / 1000.0} kHz" else ""
+                val channels = if (f.channelCount == 1) " · Mono" else if (f.channelCount == 2) " · Stereo" else if (f.channelCount > 2) " · ${f.channelCount} ch" else ""
+                result = codec + rate + channels
+                break@loop
+            }
+        }
+        sourceFormat.value = result
     }
 
     fun scan() {
@@ -442,6 +472,9 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
                     le.apply()
                     root.optJSONObject("fx")?.let { o ->
                         val fe = app.getSharedPreferences("fx", 0).edit()
+                        // Old backups predate the independent switches. Migrate their original strengths.
+                        if (!o.has("boom")) fe.remove("boom")
+                        if (!o.has("spatial")) fe.remove("spatial")
                         o.keys().forEach { k ->
                             when (val v = o.get(k)) {
                                 is Boolean -> fe.putBoolean(k, v)

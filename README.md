@@ -61,3 +61,25 @@ Kotlin • Jetpack Compose • Media3/ExoPlayer • OpenGL ES 2.0 • Room • L
 - EQ tab -> Settings (Equalizer, Song library filters, Themes, Hologram photo, Backup)
 - Song library filters: minimum duration, hide recorded audio, hide WhatsApp/chat voice notes
 - Every page: "Developed by Md. Rezwanul Islam" + "Continuous Playing Time" at top right
+
+## v1.7 — Sound & Clean Holographic Edition
+
+- **BOOM Bass:** independent on/off and 0–100% intensity with Deep, Punch and BOOM presets. The bass target adds up to a 12 dB *relative* low-frequency emphasis (31–62 Hz) with a gradual roll-off; the actual curve is mapped to device EQ bands and combined with native BassBoost when supported. EQ headroom offsets positive gains and adds a reserve; it is not a guarantee against clipping at the hardware output.
+- **3D Sound:** independent native Android virtual surround with width control where adjustable; fixed-strength virtualizers can also be enabled. BOOM Bass and 3D Sound can run together. The Audio Lab reports session effect availability/enabled state; speaker/headphone routing and the audio driver determine the audible result.
+- **Pure Audio:** disables the app's EQ, BassBoost, Virtualizer and Reverb without deleting settings. Re-enable effects to restore the previous configuration. Files are decoded directly via Media3; 32-bit floating-point PCM output is requested on Android 10+ where supported, with standard output on older devices. This is not a conversion of MP3 to lossless and does not guarantee bit-perfect hardware output. High-resolution output, native effects, Bluetooth codecs, source codec support and sample-rate conversion depend on Android, the decoder and the output route.
+- **Source detail:** Now Playing reports the selected source codec, sample rate and channel count if known; only recognized lossless source codecs / raw PCM receive a lossless or uncompressed source label. This is not an actual DAC output meter.
+- **Cleaner 3D UI:** keeps the developer hologram and rotating vinyl, but removes duplicate track cards and the overlapping legacy credit, replaces the home controls with a compact player and quick audio controls, simplifies the bottom navigation and keeps other pages on a calmer dark glass background. Lyrics, repeat, shuffle, previous/next, queue, timer, themes, library and backup remain accessible.
+- **Performance:** reduced glow/particle counts and background motion; GL rendering is limited to approximately 30 fps when Home or Now Playing is visible/resumed. EQ, library and settings use a static background.
+- Existing music library, Room database, application ID and preferences are preserved. Old bass/virtualizer values migrate to the new independent switches; backups include the added switches.
+
+### Deploy / test
+Read this file from the extracted project directory, then upload **the contents of MyMusic3D** to the existing repository root (including hidden .github). GitHub Actions now runs the SoundProfile unit tests before generating APKs. Install only an APK signed with the same key as the installed version for an in-place update. Back up app data before changing APK signatures; the ZIP does not include a new signing key.
+
+Suggested device checks:
+1. Play a local FLAC or WAV and a local MP3; confirm accurate source details and no playback interruption.
+2. With headphones, try Deep, Punch and BOOM at moderate volume; confirm intensity changes and switch off. Repeat with 3D Sound; if unsupported, the UI reports it rather than claiming it is active.
+3. Enable Pure Audio, then turn it off; verify previous effects return. Test both options after restart, background/lock-screen playback and backup/restore.
+4. Inspect Home and Now Playing on small screens, open Lyrics, Queue, Library and Settings; confirm no overlay text blocks controls.
+5. Check high-resolution tracks and Bluetooth/wired routing on actual devices. Android's mixer and connection may change the final signal even in Pure Audio.
+
+The source archive was checked for structure and file integrity. The Android SDK/Gradle and a physical device are not available in the editing environment, so compilation, effect audibility, rendering and real output precision must be verified via GitHub Actions and device testing.

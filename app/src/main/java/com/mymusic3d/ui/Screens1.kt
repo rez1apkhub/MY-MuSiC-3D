@@ -24,8 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
-import com.airbnb.lottie.compose.*
-import com.mymusic3d.R
 import com.mymusic3d.audio.AudioFx
 import com.mymusic3d.data.Song
 import com.mymusic3d.playback.PlayerViewModel
@@ -34,82 +32,110 @@ import kotlin.math.max
 enum class Screen { Home, Playing, Library, Equalizer, Queue, Settings, Lyrics, SettingsThemes, SettingsLibrary, SettingsHolo, SettingsBackup }
 
 @Composable
+private fun SoundQuickControls(onOpen: () -> Unit) {
+    val enabled by AudioFx.enabled.collectAsState()
+    val boom by AudioFx.boom.collectAsState()
+    val spatial by AudioFx.spatial.collectAsState()
+    val status by AudioFx.status.collectAsState()
+    val accent = LocalAccent.current
+
+    Glass(Modifier.fillMaxWidth(), corner = 18.dp) {
+        Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            QuickSoundButton("BOOM Bass", enabled && boom, Modifier.weight(1f),
+                if (enabled && boom && status.ready && !status.bassActive) "!" else null) {
+                AudioFx.setBoom(!(enabled && boom))
+            }
+            QuickSoundButton("3D Sound", enabled && spatial, Modifier.weight(1f),
+                if (enabled && spatial && status.ready && !status.spatialActive) "!" else null) {
+                AudioFx.setSpatial(!(enabled && spatial))
+            }
+            QuickSoundButton("Pure Audio", !enabled, Modifier.weight(1f)) { AudioFx.setEnabled(!enabled) }
+            IconButton(onClick = onOpen, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.GraphicEq, "Audio settings", tint = accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickSoundButton(label: String, active: Boolean, modifier: Modifier, alert: String? = null, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.heightIn(min = 44.dp).clip(shape)
+        .background(if (active) accent.copy(0.19f) else Color.Transparent)
+        .border(1.dp, if (active) accent.copy(0.8f) else Color.White.copy(0.10f), shape)
+        .clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center) {
+        Text(if (alert == null) label else "$label $alert", fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) accent else Color.White.copy(0.82f), maxLines = 2, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
 fun HomeScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onMore: (Song) -> Unit) {
     val accent = LocalAccent.current
-    val accent2 = LocalAccent2.current
     val current by vm.current.collectAsState()
     val playing by vm.isPlaying.collectAsState()
-    val spectrum by AudioFx.spectrum.collectAsState()
     val recents by vm.recentSongs.collectAsState()
     val pos by vm.positionMs.collectAsState()
     val dur by vm.durationMs.collectAsState()
     val songs by vm.songs.collectAsState()
-    val comp by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.pulse))
-    val prevSong by vm.prevSong.collectAsState()
-    val nextSong by vm.nextSong.collectAsState()
-    val repeat by vm.repeatMode.collectAsState()
-    val shuffle by vm.shuffle.collectAsState()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(accent, accent2))),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Headphones, null, tint = Color.Black, modifier = Modifier.size(20.dp)) }
-            Spacer(Modifier.width(8.dp))
-            Column {
-                NeonTitle("MY MuSiC 3D", 22.sp)
-                Text("IMMERSIVE AUDIO", fontSize = 10.sp, color = accent, letterSpacing = 4.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(accent.copy(0.18f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Headphones, null, tint = accent)
             }
-            if (playing) LottieAnimation(comp, iterations = LottieConstants.IterateForever, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.width(10.dp))
+            NeonTitle("MY MuSiC 3D", 23.sp, Modifier.weight(1f))
+            IconButton(onClick = { onNav(Screen.Library) }) { Icon(Icons.Rounded.LibraryMusic, "Library") }
         }
-        // the rotating 3D hologram is rendered here by OpenGL; the credit sits right under the picture
-        Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.BottomCenter) {
-            HoloCredit()
-        }
-
-        Glass(Modifier.fillMaxWidth().tilt3D(8f)) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onNav(Screen.Playing) }) {
-                    ArtThumb(current, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(current?.title ?: "Nothing playing", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(current?.artist ?: "${songs.size} songs in your library", fontSize = 12.sp, color = Color.White.copy(0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // One clean holographic scene, rendered behind the hero area.
+        Spacer(Modifier.weight(1f))
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+            Column(Modifier.padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ArtThumb(current, Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)))
+                    Column(Modifier.weight(1f).clickable { onNav(Screen.Playing) }.padding(horizontal = 10.dp)) {
+                        Text(current?.title ?: "Nothing playing", fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current?.artist ?: "${songs.size} songs in your library", fontSize = 12.sp,
+                            color = Color.White.copy(0.68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { vm.previous() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(26.dp)) }
-                    PlayButton3D(playing, if (dur > 0) pos.toFloat() / dur else 0f, { vm.togglePlay() }, 54.dp)
-                    IconButton(onClick = { vm.next() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SkipNext, null, Modifier.size(26.dp)) }
+                    PlayButton3D(playing, if (dur > 0) pos.toFloat() / dur else 0f, { vm.togglePlay() }, 56.dp)
+                    IconButton(onClick = { vm.next() }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.SkipNext, "Next")
+                    }
                 }
-                Spectrum(spectrum, Modifier.fillMaxWidth().height(26.dp).padding(top = 6.dp), accent)
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(progress = { if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f },
+                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape), color = accent, trackColor = Color.White.copy(0.10f))
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeighborCard("PREVIOUS", prevSong, { vm.playPrevSong() }, Modifier.weight(1f))
-            NeighborCard("NEXT", nextSong, { vm.playNextSong() }, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Shuffle all", shuffle) { vm.shuffleAll() }
-            Chip("Repeat song", repeat == Player.REPEAT_MODE_ONE) {
-                vm.setRepeat(if (repeat == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE)
+        Spacer(Modifier.height(10.dp))
+        SoundQuickControls { onNav(Screen.Equalizer) }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { vm.shuffleAll() }) {
+                Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Shuffle all")
             }
-            Chip("Library", false) { onNav(Screen.Library) }
-            Chip("Equalizer", false) { onNav(Screen.Equalizer) }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { onNav(Screen.Playing) }) { Text("Now playing") }
         }
         if (recents.isNotEmpty()) {
-            Text("Recently played", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(recents.take(12)) { i, s ->
-                    Column(Modifier.width(52.dp).clickable { vm.playList(recents, i) }) {
-                        ArtThumb(s, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
-                        Text(s.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text("Recently played", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(recents.take(12)) { i, song ->
+                    Column(Modifier.width(67.dp).clickable { vm.playList(recents, i) }) {
+                        ArtThumb(song, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
+                        Text(song.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -122,107 +148,77 @@ fun NowPlayingScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onSleep: () -
     val dur by vm.durationMs.collectAsState()
     val shuffle by vm.shuffle.collectAsState()
     val repeat by vm.repeatMode.collectAsState()
-    val lyrics by vm.lyrics.collectAsState()
     val favs by vm.favorites.collectAsState()
     val sleepLeft by vm.sleepRemainingMs.collectAsState()
-    val prevSong by vm.prevSong.collectAsState()
-    val nextSong by vm.nextSong.collectAsState()
+    val format by vm.sourceFormat.collectAsState()
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(0f) }
     var repeatDialog by remember { mutableStateOf(false) }
 
     if (repeatDialog) {
-        AlertDialog(
-            onDismissRequest = { repeatDialog = false },
-            title = { Text("Repeat") },
+        AlertDialog(onDismissRequest = { repeatDialog = false }, title = { Text("Repeat") },
             text = {
                 Column {
-                    listOf(
-                        Player.REPEAT_MODE_OFF to "Off",
-                        Player.REPEAT_MODE_ALL to "Repeat all songs",
-                        Player.REPEAT_MODE_ONE to "Repeat this song again and again"
-                    ).forEach { (mode, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { vm.setRepeat(mode); repeatDialog = false }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    listOf(Player.REPEAT_MODE_OFF to "Off", Player.REPEAT_MODE_ALL to "Repeat all songs",
+                        Player.REPEAT_MODE_ONE to "Repeat this song").forEach { (mode, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { vm.setRepeat(mode); repeatDialog = false },
+                            verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = repeat == mode, onClick = { vm.setRepeat(mode); repeatDialog = false })
-                            Text(label, fontSize = 16.sp)
+                            Text(label)
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { repeatDialog = false }) { Text("Close") } }
-        )
+            }, confirmButton = { TextButton(onClick = { repeatDialog = false }) { Text("Close") } })
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onNav(Screen.Home) }) { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(32.dp)) }
-            Text("NOW PLAYING", Modifier.weight(1f), fontSize = 12.sp, letterSpacing = 4.sp, color = accent)
+            IconButton(onClick = { onNav(Screen.Home) }) { Icon(Icons.Rounded.KeyboardArrowDown, "Home", Modifier.size(30.dp)) }
+            Text("Now playing", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            IconButton(onClick = { current?.let { vm.toggleFavorite(it) } }) {
+                val liked = current?.id in favs
+                Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favorite", tint = if (liked) accent else Color.White)
+            }
         }
-        Spacer(Modifier.weight(1f)) // 3D vinyl rendered by OpenGL
-
-        Text(current?.title ?: "Nothing playing", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Text(current?.let { "${it.artist} • ${it.album}" } ?: "", fontSize = 14.sp, color = Color.White.copy(0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeighborCard("PREVIOUS", prevSong, { vm.playPrevSong() }, Modifier.weight(1f))
-            NeighborCard("NEXT", nextSong, { vm.playNextSong() }, Modifier.weight(1f))
-        }
-        Glass(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { onNav(Screen.Lyrics) }, corner = 20.dp) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (lyrics.isEmpty()) {
-                    Text("♪  No synced lyrics — tap to open & load a .lrc file", fontSize = 12.sp, color = Color.White.copy(0.5f), textAlign = TextAlign.Center)
-                } else {
-                    val idx = lyrics.indexOfLast { it.timeMs <= pos }
-                    for (k in 0..1) {
-                        val t = lyrics.getOrNull(idx + k)?.text ?: ""
-                        Text(
-                            t.ifBlank { "·" }, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                            fontSize = if (k == 0) 17.sp else 13.sp, fontWeight = if (k == 0) FontWeight.Bold else FontWeight.Normal,
-                            color = if (k == 0) accent else Color.White.copy(0.4f)
-                        )
+        Spacer(Modifier.weight(1f)) // The rotating 3D vinyl is the only hero visual.
+        Glass(Modifier.fillMaxWidth(), corner = 24.dp) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Text(current?.title ?: "Nothing playing", fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Text(current?.artist ?: "Select a song from your library", fontSize = 13.sp, color = Color.White.copy(0.7f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                if (format.isNotBlank() && current != null) {
+                    Text(format, fontSize = 11.sp, color = accent, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Slider(value = if (dragging) dragPos.coerceIn(0f, max(dur, 1L).toFloat()) else pos.toFloat().coerceIn(0f, max(dur, 1L).toFloat()),
+                    onValueChange = { dragging = true; dragPos = it },
+                    onValueChangeFinished = { vm.seek(dragPos.toLong()); dragging = false },
+                    valueRange = 0f..max(dur, 1L).toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(0.18f)))
+                Row(Modifier.fillMaxWidth().offset(y = (-6).dp)) {
+                    Text(fmt(if (dragging) dragPos.toLong() else pos), fontSize = 12.sp, color = Color.White.copy(0.72f))
+                    Spacer(Modifier.weight(1f))
+                    Text(fmt(dur), fontSize = 12.sp, color = Color.White.copy(0.72f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.toggleShuffle() }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (shuffle) accent else Color.White.copy(0.7f)) }
+                    IconButton(onClick = { vm.previous() }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(32.dp)) }
+                    PlayButton3D(playing, if (dur > 0) pos.toFloat() / dur else 0f, { vm.togglePlay() }, 72.dp)
+                    IconButton(onClick = { vm.next() }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(32.dp)) }
+                    IconButton(onClick = { repeatDialog = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat",
+                            tint = if (repeat != Player.REPEAT_MODE_OFF) accent else Color.White.copy(0.7f))
                     }
                 }
             }
         }
-
-        Slider(
-            value = if (dragging) dragPos else pos.toFloat().coerceAtMost(max(dur, 1L).toFloat()),
-            onValueChange = { dragging = true; dragPos = it },
-            onValueChangeFinished = { vm.seek(dragPos.toLong()); dragging = false },
-            valueRange = 0f..max(dur, 1L).toFloat(),
-            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(0.2f))
-        )
-        Row(Modifier.fillMaxWidth().offset(y = (-8).dp)) {
-            Text(fmt(if (dragging) dragPos.toLong() else pos), fontSize = 12.sp, color = Color.White.copy(0.7f))
-            Spacer(Modifier.weight(1f))
-            Text(fmt(dur), fontSize = 12.sp, color = Color.White.copy(0.7f))
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.toggleShuffle() }) { Icon(Icons.Rounded.Shuffle, null, tint = if (shuffle) accent else Color.White.copy(0.7f)) }
-            IconButton(onClick = { vm.previous() }) { Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(38.dp)) }
-            PlayButton3D(playing, if (dur > 0) pos.toFloat() / dur else 0f, { vm.togglePlay() }, 92.dp)
-            IconButton(onClick = { vm.next() }) { Icon(Icons.Rounded.SkipNext, null, Modifier.size(38.dp)) }
-            IconButton(onClick = { repeatDialog = true }) {
-                Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, null,
-                    tint = if (repeat != Player.REPEAT_MODE_OFF) accent else Color.White.copy(0.7f))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { current?.let { vm.toggleFavorite(it) } }) {
-                val f = current?.id in favs
-                Icon(if (f) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (f) accent else Color.White.copy(0.8f))
-            }
-            IconButton(onClick = onSleep) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bedtime, null, tint = if (sleepLeft > 0) accent else Color.White.copy(0.8f))
-                    if (sleepLeft > 0) Text(" ${fmt(sleepLeft)}", fontSize = 11.sp, color = accent)
-                }
-            }
-            IconButton(onClick = { onNav(Screen.Equalizer) }) { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White.copy(0.8f)) }
-            IconButton(onClick = { onNav(Screen.Queue) }) { Icon(Icons.Rounded.QueueMusic, null, tint = Color.White.copy(0.8f)) }
+        Spacer(Modifier.height(9.dp))
+        SoundQuickControls { onNav(Screen.Equalizer) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onNav(Screen.Lyrics) }) { Text("Lyrics") }
+            TextButton(onClick = onSleep) { Text(if (sleepLeft > 0) fmt(sleepLeft) else "Sleep timer") }
+            TextButton(onClick = { onNav(Screen.Queue) }) { Text("Queue") }
         }
     }
 }
@@ -265,66 +261,136 @@ fun EqualizerScreen(onBack: () -> Unit) {
     val accent = LocalAccent.current
     val bands by AudioFx.bands.collectAsState()
     val enabled by AudioFx.enabled.collectAsState()
+    val boom by AudioFx.boom.collectAsState()
+    val spatial by AudioFx.spatial.collectAsState()
+    val status by AudioFx.status.collectAsState()
     val bass by AudioFx.bass.collectAsState()
     val virt by AudioFx.virtualizer.collectAsState()
     val reverb by AudioFx.reverb.collectAsState()
     val selected by AudioFx.selectedPreset.collectAsState()
     val custom by AudioFx.customPresets.collectAsState()
+    var advanced by remember { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     val sc = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(0.2f))
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(32.dp)) }
-            NeonTitle("Equalizer", 24.sp, Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SubHeader("Audio Lab", onBack)
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("PURE AUDIO", color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Bypass EQ, bass, 3D and reverb", fontSize = 12.sp, color = Color.White.copy(0.68f))
+                    }
+                    Switch(!enabled, { AudioFx.setEnabled(!it) })
+                }
+                Text("Original source decoding; high-resolution PCM when supported. Not a bit-perfect DAC guarantee.",
+                    fontSize = 11.sp, color = Color.White.copy(0.65f))
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (enabled) "Equalizer is ON" else "Equalizer is OFF", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            Switch(enabled, { AudioFx.setEnabled(it) }, colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = Color.Black))
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("BOOM BASS", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Deep sub-bass + punch", fontSize = 12.sp, color = Color.White.copy(0.68f))
+                    }
+                    Switch(enabled && boom, { AudioFx.setBoom(it) })
+                }
+                if (enabled && boom) {
+                    Text("Intensity · ${bass / 10}%", color = accent, fontWeight = FontWeight.SemiBold)
+                    Slider(bass.toFloat(), { AudioFx.setBass(it.toInt()) }, valueRange = 0f..1000f, colors = sc)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(350 to "Deep", 650 to "Punch", 1000 to "BOOM").forEach { (v, label) ->
+                            QuickSoundButton(label, bass == v, Modifier.weight(1f)) { AudioFx.setBass(v) }
+                        }
+                    }
+                    val label = when {
+                        bass == 0 -> "Intensity is zero"
+                        !status.ready -> "Waiting for playback"
+                        status.bassActive -> "Effect enabled on current audio session"
+                        else -> "Bass effect unavailable on this device/session"
+                    }
+                    Text(label, fontSize = 12.sp, color = if (status.bassActive) accent else Color.White.copy(0.7f),
+                        modifier = Modifier.padding(top = 8.dp))
+                }
+            }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            val all = AudioFx.builtinPresets.keys.toList() + custom.keys.toList()
-            itemsIndexed(all) { _, p -> Chip(p, p == selected) { AudioFx.applyPreset(p) } }
-            item { Chip("+ Save preset", false) { name = ""; saveDialog = true } }
+        Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("3D SOUND", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Virtual surround · best with headphones", fontSize = 12.sp, color = Color.White.copy(0.68f))
+                    }
+                    Switch(enabled && spatial, { AudioFx.setSpatial(it) })
+                }
+                if (enabled && spatial) {
+                    if (!status.ready || status.spatialAdjustable) {
+                        Text("Width · ${virt / 10}%", color = accent, fontWeight = FontWeight.SemiBold)
+                        Slider(virt.toFloat(), { AudioFx.setVirtualizer(it.toInt()) }, valueRange = 0f..1000f, colors = sc)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(350 to "Natural", 700 to "Wide", 1000 to "Immersive").forEach { (v, label) ->
+                                QuickSoundButton(label, virt == v, Modifier.weight(1f)) { AudioFx.setVirtualizer(v) }
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                    }
+                    Text(when {
+                        virt == 0 -> "Intensity is zero"
+                        !status.ready -> "Waiting for playback"
+                        status.spatialActive && !status.spatialAdjustable -> "Fixed-strength virtualizer enabled"
+                        status.spatialActive -> "Virtualizer enabled on current audio session"
+                        else -> "Virtualizer unavailable on this device/session"
+                    }, fontSize = 12.sp, color = if (status.spatialActive) accent else Color.White.copy(0.7f))
+                }
+            }
         }
-        if (selected in custom.keys) {
-            TextButton(onClick = { AudioFx.deleteCustom(selected); AudioFx.applyPreset("Flat") }) { Text("Delete preset \"$selected\"", color = accent) }
+        Text("Start at a moderate listening volume. Strong bass may distort on small speakers; lower the intensity if needed.",
+            fontSize = 11.sp, color = Color.White.copy(0.66f), modifier = Modifier.padding(horizontal = 4.dp))
+        Glass(Modifier.fillMaxWidth().clickable { advanced = !advanced }, corner = 16.dp) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Advanced equalizer", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Icon(if (advanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
+            }
         }
-        Glass(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 6.dp, vertical = 14.dp)) {
-                for (i in 0 until 10) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("%+.0f".format(bands[i]), fontSize = 10.sp, color = accent)
-                        VSlider(bands[i], { AudioFx.setBand(i, it) }, Modifier.fillMaxWidth().height(200.dp).padding(vertical = 6.dp))
-                        Text(AudioFx.freqLabels[i], fontSize = 10.sp, color = Color.White.copy(0.7f))
+        if (advanced) {
+            if (!enabled) Text("Pure Audio is on. Changes are saved for when effects are enabled again.", fontSize = 12.sp)
+            if (status.ready && !status.equalizerAvailable) Text("Hardware equalizer unavailable on this audio session.", fontSize = 12.sp)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val all = AudioFx.builtinPresets.keys.toList() + custom.keys.toList()
+                itemsIndexed(all) { _, preset -> Chip(preset, preset == selected) { AudioFx.applyPreset(preset) } }
+                item { Chip("+ Save preset", false) { name = ""; saveDialog = true } }
+            }
+            if (selected in custom.keys) {
+                TextButton(onClick = { AudioFx.deleteCustom(selected); AudioFx.applyPreset("Flat") }) { Text("Delete preset") }
+            }
+            Glass(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 7.dp, vertical = 14.dp)) {
+                    for (i in 0 until 10) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("%+.0f".format(bands[i]), fontSize = 10.sp, color = accent)
+                            VSlider(bands[i], { AudioFx.setBand(i, it) }, Modifier.fillMaxWidth().height(160.dp).padding(vertical = 6.dp))
+                            Text(AudioFx.freqLabels[i], fontSize = 10.sp, color = Color.White.copy(0.7f))
+                        }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(14.dp))
-        Glass(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Bass Boost  ${bass / 10}%", fontWeight = FontWeight.SemiBold)
-                Slider(bass.toFloat(), { AudioFx.setBass(it.toInt()) }, valueRange = 0f..1000f, colors = sc)
-                Text("Virtualizer  ${virt / 10}%", fontWeight = FontWeight.SemiBold)
-                Slider(virt.toFloat(), { AudioFx.setVirtualizer(it.toInt()) }, valueRange = 0f..1000f, colors = sc)
-                Text("Reverb", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(AudioFx.reverbNames) { i, n -> Chip(n, i == reverb) { AudioFx.setReverb(i) } }
-                }
+            Text("Requested EQ bands map to the device's actual EQ; gain is reduced for headroom.", fontSize = 11.sp, color = Color.White.copy(0.65f))
+            Text("Reverb", fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(AudioFx.reverbNames) { i, n -> Chip(n, i == reverb) { AudioFx.setReverb(i) } }
             }
         }
-        Text("The 10 sliders are mapped onto your device's hardware EQ bands.", fontSize = 11.sp, color = Color.White.copy(0.45f), modifier = Modifier.padding(12.dp))
+        Spacer(Modifier.height(10.dp))
     }
     if (saveDialog) {
-        AlertDialog(
-            onDismissRequest = { saveDialog = false },
-            title = { Text("Save custom preset") },
+        AlertDialog(onDismissRequest = { saveDialog = false }, title = { Text("Save custom preset") },
             text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Preset name") }) },
             confirmButton = { TextButton(onClick = { AudioFx.saveCustom(name); saveDialog = false }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Cancel") } }
-        )
+            dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Cancel") } })
     }
 }
 
@@ -371,7 +437,7 @@ private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (B
 fun SettingsHomeScreen(onOpen: (Screen) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         NeonTitle("Settings", 28.sp, Modifier.padding(start = 6.dp, top = 8.dp, bottom = 12.dp))
-        SettingsRow(Icons.Rounded.GraphicEq, "Equalizer", "10-band EQ, bass boost, virtualizer, reverb, presets") { onOpen(Screen.Equalizer) }
+        SettingsRow(Icons.Rounded.GraphicEq, "Audio Lab", "BOOM Bass, 3D Sound, Pure Audio, advanced EQ") { onOpen(Screen.Equalizer) }
         SettingsRow(Icons.Rounded.LibraryMusic, "Song library", "Minimum duration, recordings & voice notes filter") { onOpen(Screen.SettingsLibrary) }
         SettingsRow(Icons.Rounded.Palette, "Themes", "Accent colours, Album Auto") { onOpen(Screen.SettingsThemes) }
         SettingsRow(Icons.Rounded.AccountCircle, "Hologram photo", "Change photo, auto hologram, plate name") { onOpen(Screen.SettingsHolo) }

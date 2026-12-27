@@ -61,10 +61,10 @@ fun Glass(modifier: Modifier = Modifier, corner: Dp = 24.dp, content: @Composabl
     val shape = RoundedCornerShape(corner)
     Box(
         modifier
-            .shadow(10.dp, shape, ambientColor = a1.copy(0.6f), spotColor = a2.copy(0.6f))
+            .shadow(4.dp, shape, ambientColor = a1.copy(0.22f), spotColor = a2.copy(0.22f))
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color.White.copy(0.16f), a1.copy(0.10f), a2.copy(0.10f))))
-            .border(1.2.dp, Brush.linearGradient(listOf(a1.copy(0.9f), Color.White.copy(0.15f), a2.copy(0.9f))), shape),
+            .background(Brush.linearGradient(listOf(Color(0xE0202B3B), Color(0xD9141D2B), Color(0xD9111827))))
+            .border(1.dp, Brush.linearGradient(listOf(a1.copy(0.42f), Color.White.copy(0.15f), a2.copy(0.32f))), shape),
         content = content
     )
 }
@@ -77,9 +77,8 @@ fun NeonTitle(text: String, size: TextUnit = 24.sp, modifier: Modifier = Modifie
     Text(
         text, modifier,
         style = TextStyle(
-            brush = Brush.linearGradient(listOf(Color.White, a1, a2)),
-            fontSize = size, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
-            shadow = Shadow(a1.copy(0.7f), blurRadius = 18f)
+            brush = Brush.linearGradient(listOf(Color.White, a1.copy(0.9f))),
+            fontSize = size, fontWeight = FontWeight.Bold, letterSpacing = 0.15.sp
         )
     )
 }
@@ -164,8 +163,7 @@ fun PlayButton3D(playing: Boolean, progress: Float, onClick: () -> Unit, size: D
     val pressed by src.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "s")
     val rot by animateFloatAsState(if (pressed) 22f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "r")
-    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.5f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
-    val glow = if (playing) pulse else 0.35f
+    val glow = if (playing) 0.55f else 0.25f
     Box(
         Modifier
             .size(size)
@@ -185,7 +183,7 @@ fun PlayButton3D(playing: Boolean, progress: Float, onClick: () -> Unit, size: D
             Modifier
                 .padding(10.dp)
                 .fillMaxSize()
-                .shadow(16.dp, CircleShape, ambientColor = a1, spotColor = a2)
+                .shadow(7.dp, CircleShape, ambientColor = a1.copy(0.5f), spotColor = a2.copy(0.4f))
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(lerp(a1, Color.White, 0.6f), a1, lerp(a2, Color.Black, 0.4f))))
                 .border(1.dp, Color.White.copy(0.6f), CircleShape),
@@ -212,8 +210,8 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
     ) {
         ArtThumb(
             song,
-            Modifier.size(50.dp).shadow(8.dp, artShape, ambientColor = a1, spotColor = a2).clip(artShape)
-                .border(1.dp, Brush.linearGradient(listOf(a1.copy(0.8f), a2.copy(0.8f))), artShape)
+            Modifier.size(50.dp).shadow(2.dp, artShape, ambientColor = a1.copy(0.2f), spotColor = a2.copy(0.2f)).clip(artShape)
+                .border(1.dp, Brush.linearGradient(listOf(a1.copy(0.32f), a2.copy(0.22f))), artShape)
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
