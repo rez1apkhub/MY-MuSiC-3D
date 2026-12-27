@@ -124,6 +124,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                     }
                 } else {
                     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                        PlayerHeader(playMinutes)
                         Box(Modifier.weight(1f)) {
                             Crossfade(targetState = screen, animationSpec = tween(150), label = "screen") { sc ->
                                 when (sc) {
@@ -144,7 +145,6 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                         if (screen != Screen.Home && screen != Screen.Playing && current != null) {
                             MiniPlayer(vm) { screen = Screen.Playing }
                         }
-                        CreditFooter(playMinutes)
                         BottomBar(screen) { screen = it }
                     }
                 }
@@ -283,13 +283,54 @@ private fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit) {
     }
 }
 
+/** Compact, shared header. Fixed green credit stays legible across all accent themes. */
 @Composable
-private fun CreditFooter(minutes: Int) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Developed by Md. Rezwanul Islam", Modifier.weight(1f),
-            color = Color(0xFF7BD6AB), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(" Played $minutes min", fontSize = 10.sp, color = Color.White.copy(0.6f))
+private fun PlayerHeader(minutes: Int) {
+    val accent = LocalAccent.current
+    val creditGreen = Color(0xFF86F7A4)
+    val creditGlow = Shadow(
+        color = Color(0x993AFA75),
+        blurRadius = 6f
+    )
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Color(0xB8111D2A))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "MY MuSiC 3D",
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "Played $minutes min",
+                color = Color.White.copy(0.65f),
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 160.dp)) {
+            Text(
+                "Developed by",
+                color = creditGreen,
+                style = TextStyle(fontSize = 11.sp, shadow = creditGlow),
+                textAlign = TextAlign.End
+            )
+            Text(
+                "Md. Rezwanul Islam",
+                color = creditGreen,
+                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, shadow = creditGlow),
+                textAlign = TextAlign.End,
+                maxLines = 2
+            )
+        }
     }
 }
 

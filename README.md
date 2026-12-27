@@ -83,3 +83,8 @@ Suggested device checks:
 5. Check high-resolution tracks and Bluetooth/wired routing on actual devices. Android's mixer and connection may change the final signal even in Pure Audio.
 
 The source archive was checked for structure and file integrity. The Android SDK/Gradle and a physical device are not available in the editing environment, so compilation, effect audibility, rendering and real output precision must be verified via GitHub Actions and device testing.
+
+## v1.7.1 — Green Developer Credit
+- Shared top-right developer credit on all main player screens: two lines, fixed luminous green, bold name, subtle soft green glow.
+- Removed the old footer credit and duplicate Home title row to avoid overlap; played time is retained below the app title. Library remains available through the bottom navigation. Audio engine and existing V1.7 features unchanged.
+- Source ZIP and structure verified; Android APK compilation/device preview not available locally.

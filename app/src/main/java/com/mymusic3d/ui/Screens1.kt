@@ -84,14 +84,6 @@ fun HomeScreen(vm: PlayerViewModel, onNav: (Screen) -> Unit, onMore: (Song) -> U
     val songs by vm.songs.collectAsState()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(accent.copy(0.18f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Headphones, null, tint = accent)
-            }
-            Spacer(Modifier.width(10.dp))
-            NeonTitle("MY MuSiC 3D", 23.sp, Modifier.weight(1f))
-            IconButton(onClick = { onNav(Screen.Library) }) { Icon(Icons.Rounded.LibraryMusic, "Library") }
-        }
         // One clean holographic scene, rendered behind the hero area.
         Spacer(Modifier.weight(1f))
         Glass(Modifier.fillMaxWidth(), corner = 20.dp) {
