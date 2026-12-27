@@ -69,10 +69,67 @@ fun Modifier.holoSurface(
     val a2 = LocalAccent2.current
     val power = strength.coerceIn(0f, 1f)
     val shape = RoundedCornerShape(corner)
-    val lifted = if (lift > 0.dp) this.shadow(lift + 4.dp, shape, ambientColor = a1.copy(0.6f), spotColor = a2.copy(0.6f)) else this
+    val lifted = if (lift > 0.dp) this.shadow(lift + 2.dp, shape,
+        ambientColor = a1.copy(0.40f), spotColor = Color.Black.copy(0.62f)) else this
     return lifted.clip(shape)
-        .background(Brush.linearGradient(listOf(Color.White.copy(0.16f * power), a1.copy(0.10f * power), a2.copy(0.10f * power))))
-        .border(1.2.dp, Brush.linearGradient(listOf(a1.copy(0.35f + 0.55f * power), Color.White.copy(0.15f), a2.copy(0.35f + 0.55f * power))), shape)
+        .background(Brush.linearGradient(listOf(
+            lerp(HoloColors.Ink, a1, 0.27f * power).copy(0.82f * power),
+            a1.copy(0.13f * power),
+            a2.copy(0.23f * power),
+            HoloColors.Ink.copy(0.64f * power)
+        )))
+        .drawWithCache {
+            val inner = 2.dp.toPx()
+            val r = (corner.toPx() - inner).coerceAtLeast(0f)
+            val innerSize = Size((size.width - inner * 2).coerceAtLeast(0f), (size.height - inner * 2).coerceAtLeast(0f))
+            val gloss = Brush.linearGradient(
+                0f to Color.White.copy(0.23f * power),
+                0.22f to Color.White.copy(0.055f * power),
+                0.62f to Color.Transparent,
+                1f to Color.Transparent,
+                start = Offset.Zero, end = Offset(size.width, size.height)
+            )
+            val bevel = Brush.linearGradient(listOf(
+                Color.White.copy(0.30f * power), a1.copy(0.10f * power),
+                Color.Transparent, Color.Black.copy(0.26f * power)
+            ))
+            onDrawWithContent {
+                drawRect(gloss)
+                drawContent()
+                if (innerSize.width > 0f && innerSize.height > 0f) {
+                    drawRoundRect(bevel, topLeft = Offset(inner, inner), size = innerSize,
+                        cornerRadius = CornerRadius(r, r), style = Stroke(0.7.dp.toPx()))
+                }
+            }
+        }
+        .border(1.dp, Brush.linearGradient(listOf(
+            lerp(a1, Color.White, 0.42f).copy(0.22f + 0.44f * power),
+            a1.copy(0.13f + 0.14f * power),
+            a2.copy(0.23f + 0.36f * power)
+        )), shape)
+}
+
+/** Clearly selected compact control: bright glass face, specular rim and depth. */
+@Composable
+fun Modifier.selectedHolo(corner: Dp, tint: Color? = null): Modifier {
+    val accent = tint ?: LocalAccent.current
+    val shape = RoundedCornerShape(corner)
+    return shadow(5.dp, shape, ambientColor = accent.copy(0.7f), spotColor = accent.copy(0.56f))
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(
+            lerp(accent, Color.White, 0.55f), lerp(accent, Color.White, 0.18f),
+            lerp(accent, Color.White, 0.10f)
+        )))
+        .border(1.35.dp, Brush.linearGradient(listOf(Color.White.copy(0.96f), accent, Color.White.copy(0.56f))), shape)
+}
+
+/** Selected large panel stays translucent, rather than making the text hard to read. */
+@Composable
+fun Modifier.selectedPanel(corner: Dp, tint: Color? = null): Modifier {
+    val accent = tint ?: LocalAccent.current
+    return holoSurface(corner, accent, lift = 2.dp)
+        .background(accent.copy(0.20f))
+        .border(1.5.dp, lerp(accent, Color.White, 0.36f), RoundedCornerShape(corner))
 }
 
 @Composable
@@ -153,17 +210,15 @@ fun Modifier.tilt3D(amount: Float = 14f): Modifier = composed {
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val a1 = LocalAccent.current
-    val a2 = LocalAccent2.current
-    val shape = RoundedCornerShape(50)
     Box(
         Modifier
-            .clip(shape)
-            .background(if (selected) Brush.linearGradient(listOf(lerp(a1, Color.White, 0.30f), a1, lerp(a2, Color.White, 0.20f))) else Brush.linearGradient(listOf(a1.copy(0.15f), a2.copy(0.08f))))
-            .border(1.dp, if (selected) Brush.horizontalGradient(listOf(Color.White.copy(0.85f), a2)) else Brush.horizontalGradient(listOf(a1.copy(0.38f), a2.copy(0.44f))), shape)
+            .then(if (selected) Modifier.selectedHolo(50.dp, a1)
+                else Modifier.holoSurface(50.dp, a1, lift = 0.dp, strength = 0.37f))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.Black else Color.White)
+        Text(text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) HoloColors.Ink else Color.White.copy(0.84f))
     }
 }
 
@@ -246,7 +301,7 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .then(if (current) Modifier.holoSurface(16.dp, a1, lift = 0.dp) else Modifier.background(Color.White.copy(0.025f)))
+            .then(if (current) Modifier.selectedPanel(16.dp, a1) else Modifier.background(Color.White.copy(0.025f)))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -258,7 +313,7 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = if (current) a1 else Color.White)
+            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold, color = if (current) Color.White else Color.White.copy(0.88f))
             Text("${song.artist} • ${fmt(song.duration)}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Color.White.copy(0.6f))
         }
         if (current) Icon(Icons.Rounded.GraphicEq, null, tint = a1, modifier = Modifier.size(20.dp))

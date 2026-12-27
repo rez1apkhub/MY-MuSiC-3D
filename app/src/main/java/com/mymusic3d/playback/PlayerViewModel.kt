@@ -21,6 +21,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.mymusic3d.audio.AudioFx
+import com.mymusic3d.audio.OutputRoute
 import com.mymusic3d.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,7 +121,7 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (player.isPlaying) { playedMs += 200; pausedMs = 0 } else { pausedMs += 200; if (pausedMs > 600_000L) playedMs = 0 }
                 val mins = (playedMs / 60_000L).toInt()
                 if (mins != playingMinutes.value) playingMinutes.value = mins
-                if (tick % 25 == 0 && player.isPlaying) saveState()
+                if (tick % 25 == 0) { OutputRoute.refresh(); if (player.isPlaying) saveState() }
             }
         }
     }
@@ -145,7 +146,14 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 val rate = if (f.sampleRate > 0) " · ${f.sampleRate / 1000.0} kHz" else ""
                 val channels = if (f.channelCount == 1) " · Mono" else if (f.channelCount == 2) " · Stereo" else if (f.channelCount > 2) " · ${f.channelCount} ch" else ""
-                result = codec + rate + channels
+                val bits = when (f.pcmEncoding) {
+                    C.ENCODING_PCM_16BIT -> " · 16-bit PCM"
+                    C.ENCODING_PCM_24BIT -> " · 24-bit PCM"
+                    C.ENCODING_PCM_32BIT -> " · 32-bit PCM"
+                    C.ENCODING_PCM_FLOAT -> " · Float PCM"
+                    else -> ""
+                }
+                result = codec + rate + channels + if (f.sampleMimeType == "audio/raw") bits else ""
                 break@loop
             }
         }

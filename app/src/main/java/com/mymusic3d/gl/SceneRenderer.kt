@@ -37,7 +37,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
     @Volatile var spectrum = FloatArray(32)
     @Volatile private var accentRgb = floatArrayOf(0.13f, 0.83f, 0.93f)
     private val barVals = FloatArray(32)
-    private val pCount = 70
+    private val pCount = 32
     private val pSeed = FloatArray(pCount * 4) { Math.random().toFloat() }
     private val pData = FloatArray(pCount * 9)
     private lateinit var cube: Mesh
@@ -56,7 +56,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
         }
         accentRgb = floatArrayOf(Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)
         target1 = rgb(hsv[0], 0.45f)
-        target2 = rgb((hsv[0] + 45f) % 360f, 0.16f)
+        target2 = rgb((hsv[0] + 70f) % 360f, 0.22f)
     }
 
     // ---- GL state ----
@@ -104,7 +104,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private val vs = """
         uniform mat4 uMVP; attribute vec4 aPos; attribute vec2 aUV; attribute vec4 aColor;
         varying vec2 vUV; varying vec4 vColor;
-        void main(){ gl_Position = uMVP * aPos; vUV = aUV; vColor = aColor; gl_PointSize = 8.0; }
+        void main(){ gl_Position = uMVP * aPos; vUV = aUV; vColor = aColor; gl_PointSize = 5.0; }
     """.trimIndent()
     private val fs = """
         #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -120,17 +120,14 @@ class SceneRenderer : GLSurfaceView.Renderer {
             float scan = 1.0;
             float band = 0.0;
             if (uHolo > 0.5) {
-                float row = floor(uv.y * 90.0);
-                float g = step(0.975, hash(row + floor(uTime * 7.0)));
-                uv.x += g * 0.025;
-                scan = 0.78 + 0.22 * sin(uv.y * 520.0 - uTime * 5.0);
+                scan = 0.93 + 0.07 * sin(uv.y * 290.0 - uTime * 2.0);
                 float d = ((1.0 - fract(uTime * 0.2)) - uv.y) * 10.0;
                 band = exp(-d * d);
             }
             vec4 c = texture2D(uTex, uv) * vColor * uTint;
             if (uHolo > 0.5) {
-                c.rgb = c.rgb * scan + vec3(0.1, 0.55, 0.9) * band * 0.5 * c.a;
-                float edge = smoothstep(0.0, 0.06, vUV.x) * smoothstep(1.0, 0.94, vUV.x) * smoothstep(0.0, 0.04, vUV.y) * smoothstep(1.0, 0.96, vUV.y);
+                c.rgb = c.rgb * scan + vec3(0.1, 0.55, 0.9) * band * 0.22 * c.a;
+                float edge = smoothstep(0.0, 0.06, vUV.x) * (1.0 - smoothstep(0.94, 1.0, vUV.x)) * smoothstep(0.0, 0.04, vUV.y) * (1.0 - smoothstep(0.96, 1.0, vUV.y));
                 c.a *= edge;
             }
             gl_FragColor = c;
@@ -260,14 +257,18 @@ class SceneRenderer : GLSurfaceView.Renderer {
         var k = 0
         var r = 0.40f
         while (r < 0.965f) {
-            val shade = if (k % 2 == 0) 0.07f else 0.115f
+            val shade = if (k % 2 == 0) 0.075f else 0.105f
             addRing(vb, r, r + 0.019f, 96, 0.004f, 0f) { a, _ ->
                 val c = shade + 0.035f * sin(3f * a + k)
                 floatArrayOf(c, c, c * 1.12f, 1f)
             }
             r += 0.019f; k++
         }
-        addRing(vb, 0.965f, 1f, 96, 0.004f, 0f) { _, _ -> floatArrayOf(0.28f, 0.28f, 0.32f, 1f) }
+        addRing(vb, 0.965f, 0.985f, 96, 0.004f, 0f) { a, _ ->
+            val glint = 0.19f + 0.16f * max(0f, cos(a - 0.6f))
+            floatArrayOf(glint, glint * 1.08f, glint * 1.22f, 1f)
+        }
+        addRing(vb, 0.985f, 1f, 96, 0.004f, 0f) { _, _ -> floatArrayOf(0.10f, 0.11f, 0.15f, 1f) }
         grooves = Mesh(vb.arr(), GLES20.GL_TRIANGLES)
 
         vb = VB()
@@ -281,7 +282,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
         vb = VB()
         addRing(vb, 0.4f, 0.98f, 96, 0.016f, 0f) { a, _ ->
             val s1 = max(0f, cos(2f * (a - 0.9f))).pow(10)
-            floatArrayOf(1f, 1f, 1f, 0.28f * s1)
+            floatArrayOf(1f, 1f, 1f, 0.38f * s1)
         }
         sheen = Mesh(vb.arr(), GLES20.GL_TRIANGLES)
 
@@ -365,10 +366,10 @@ class SceneRenderer : GLSurfaceView.Renderer {
         vinylAmt += ((if (md == 1) 1f else 0f) - vinylAmt) * min(1f, dt * 4f)
         ringAmt += ((if (md == 0 || md == 3) 1f else if (md == 2) 0.32f else 0f) - ringAmt) * min(1f, dt * 4f)
         bigAmt += ((if (md == 3) 1f else 0f) - bigAmt) * min(1f, dt * 3f)
-        spinVel += ((if (playing) 100f else 0f) - spinVel) * min(1f, dt * 2.5f)
+        spinVel += ((if (playing) 72f else 0f) - spinVel) * min(1f, dt * 2.5f)
         spin = (spin + spinVel * dt) % 360f
         ringRot += (12f + level * 70f) * dt
-        holoSpin = (holoSpin + (38f + level * 50f) * dt) % 360f
+        holoSpin = (holoSpin + (28f + level * 16f) * dt) % 360f
         armAng += ((if (playing) -30f else -3f) - armAng) * min(1f, dt * 3f)
         val lvl = level
         val fit = min(1f, aspect / 0.46f)
@@ -383,7 +384,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
 
         // --- dynamic gradient background ---
         val s = 0.5f + 0.5f * sin(time * 0.35f)
-        val top = FloatArray(3) { (c1[it] * (1 - s) + c2[it] * s + lvl * 0.18f).coerceIn(0f, 1f) }
+        val top = FloatArray(3) { (c1[it] * (1 - s) + c2[it] * s + lvl * 0.08f).coerceIn(0f, 1f) }
         val bot = FloatArray(3) { (c2[it] * (1 - s) + c1[it] * s) * 0.4f }
         putBg(0, -1f, -1f, bot); putBg(1, 1f, -1f, bot); putBg(2, -1f, 1f, top); putBg(3, 1f, 1f, top)
         bg.update(bgData)
@@ -400,7 +401,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
             pData[o + 2] = sz * 6f - 3f
             pData[o + 3] = 0f; pData[o + 4] = 0f
             pData[o + 5] = 0.6f + 0.4f * acc[0]; pData[o + 6] = 0.6f + 0.4f * acc[1]; pData[o + 7] = 0.6f + 0.4f * acc[2]
-            pData[o + 8] = 0.25f + 0.55f * (0.5f + 0.5f * sin(time * 2f + sx * 20f))
+            pData[o + 8] = 0.09f + 0.25f * (0.5f + 0.5f * sin(time * 0.8f + sx * 20f))
         }
         particles.update(pData)
         draw(particles, vp, whiteTex)
@@ -414,14 +415,14 @@ class SceneRenderer : GLSurfaceView.Renderer {
             for (i in 0 until 32) {
                 val tgt = if (playing && i < sp.size) sp[i] else 0f
                 barVals[i] += (tgt - barVals[i]) * min(1f, dt * 14f)
-                val h = (0.06f + barVals[i] * 2.4f) * barAmt
+                val h = (0.06f + barVals[i] * 1.8f) * barAmt
                 Matrix.setIdentityM(model, 0)
                 Matrix.translateM(model, 0, 0f, -1.6f, 0f)
                 Matrix.rotateM(model, 0, 360f * i / 32 + time * 5f, 0f, 1f, 0f)
                 Matrix.translateM(model, 0, 0f, 0f, 4.3f)
                 Matrix.scaleM(model, 0, 0.2f * fit, h, 0.2f * fit)
                 val br = 0.5f + 0.5f * barVals[i]
-                draw(cube, mvpOf(model), whiteTex, acc[0] * br + 0.1f, acc[1] * br + 0.1f, acc[2] * br + 0.1f, 0.95f * barAmt)
+                draw(cube, mvpOf(model), whiteTex, acc[0] * br + 0.1f, acc[1] * br + 0.1f, acc[2] * br + 0.1f, 0.71f * barAmt)
             }
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         }
@@ -434,22 +435,22 @@ class SceneRenderer : GLSurfaceView.Renderer {
             val cy = 1.82f - 0.3f * bigAmt + sin(time * 1.1f) * 0.05f - (1f - ringAmt)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE) // additive = glowing light
             // dashed energy rings under the hologram
-            for (r in 0..2) {
+            for (r in 0..1) {
                 Matrix.setIdentityM(model, 0)
                 Matrix.translateM(model, 0, 0f, cy - 1.3f * u, 0f)
                 Matrix.rotateM(model, 0, -72f, 1f, 0f, 0f)
                 Matrix.rotateM(model, 0, (if (r % 2 == 0) 1f else -1f) * time * (25f + 15f * r), 0f, 0f, 1f)
                 val rs = (1.5f + 0.55f * r + 0.08f * lvl) * u
                 Matrix.scaleM(model, 0, rs, rs, rs)
-                draw(holoRing, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], (0.9f - 0.2f * r) * dim * ringAmt)
+                draw(holoRing, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], (0.75f - 0.20f * r) * dim * ringAmt)
             }
             // photo layers (ghost copies give real depth while it spins)
             holoFlag = 1f
             val facing = cos(holoSpin * PI.toFloat() / 180f)
             val flick = 1f
-            val layerZ = floatArrayOf(-0.16f, -0.07f, 0f)
-            val layerA = floatArrayOf(0.22f, 0.35f, 1f)
-            for (li in 0..2) {
+            val layerZ = floatArrayOf(-0.095f, 0f)
+            val layerA = floatArrayOf(0.20f, 1f)
+            for (li in layerZ.indices) {
                 Matrix.setIdentityM(model, 0)
                 Matrix.translateM(model, 0, 0f, cy, 0f)
                 Matrix.rotateM(model, 0, holoSpin, 0f, 1f, 0f)

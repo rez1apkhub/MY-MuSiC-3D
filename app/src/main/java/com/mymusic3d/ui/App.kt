@@ -131,7 +131,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                                     Screen.Home -> HomeScreen(vm, go, { menuSong = it })
                                     Screen.Playing -> NowPlayingScreen(vm, go, { sleepDialog = true })
                                     Screen.Library -> LibraryScreen(vm) { menuSong = it }
-                                    Screen.Equalizer -> EqualizerScreen { screen = eqReturn }
+                                    Screen.Equalizer -> EqualizerScreen(vm) { screen = eqReturn }
                                     Screen.Queue -> QueueScreen(vm) { screen = Screen.Playing }
                                     Screen.Settings -> SettingsHomeScreen(go)
                                     Screen.Lyrics -> LyricsScreen(vm, actions.pickLrc) { screen = Screen.Playing }
@@ -353,10 +353,12 @@ private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
             items.forEachIndexed { n, (s, icon, label) ->
                 val sel = s == current
                 val tc = tabColors[n]
-                val lift by animateFloatAsState(if (sel) -4f else 0f, spring(dampingRatio = 0.5f), label = "lift")
-                val sc by animateFloatAsState(if (sel) 1.15f else 1f, spring(dampingRatio = 0.5f), label = "sc")
+                val lift by animateFloatAsState(if (sel) -1.5f else 0f, spring(dampingRatio = 0.5f), label = "lift")
+                val sc by animateFloatAsState(if (sel) 1.05f else 1f, spring(dampingRatio = 0.5f), label = "sc")
                 Column(
-                    Modifier.clip(RoundedCornerShape(16.dp)).clickable { onNav(s) }.padding(horizontal = 12.dp, vertical = 2.dp),
+                    Modifier
+                        .then(if (sel) Modifier.selectedPanel(16.dp, tc) else Modifier.clip(RoundedCornerShape(16.dp)))
+                        .clickable { onNav(s) }.padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
@@ -366,9 +368,9 @@ private fun BottomBar(screen: Screen, onNav: (Screen) -> Unit) {
                             .background(if (sel) Brush.radialGradient(listOf(tc.copy(0.55f), Color.Transparent)) else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent)), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(icon, null, tint = if (sel) Color.White else tc.copy(0.85f))
+                        Icon(icon, null, tint = if (sel) Color.White else tc.copy(0.64f))
                     }
-                    Text(label, fontSize = 11.sp, color = tc, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+                    Text(label, fontSize = 11.sp, color = if (sel) Color.White else tc.copy(0.77f), fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Medium, letterSpacing = 0.3.sp)
                 }
             }
         }

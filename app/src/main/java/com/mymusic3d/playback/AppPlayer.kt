@@ -5,6 +5,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.mymusic3d.audio.AudioFx
+import com.mymusic3d.audio.OutputRoute
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import android.os.Build
@@ -41,7 +42,7 @@ object AppPlayer {
                 AudioFx.attach(audioSessionId)
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) AudioFx.attach(p.audioSessionId)
+                if (playbackState == Player.STATE_READY) { OutputRoute.refresh(); AudioFx.attach(p.audioSessionId) }
             }
         })
         AudioFx.attach(p.audioSessionId)

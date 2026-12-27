@@ -20,9 +20,9 @@ class SoundProfileTest {
         val maximum = SoundProfile.requestedDb(62.5f, flat, 1000)
         val medium = SoundProfile.requestedDb(62.5f, flat, 650)
         val high = SoundProfile.requestedDb(4000f, flat, 1000)
-        assertEquals(8f, maximum, 0.001f)
-        assertEquals(5.2f, medium, 0.001f)
-        assertTrue(maximum - high >= 7.9f)
+        assertEquals(12f, maximum, 0.001f)
+        assertEquals(7.8f, medium, 0.001f)
+        assertTrue(maximum - high >= 11.9f)
     }
 
     @Test fun headroomPreservesRelativeShapeWithoutPositiveEqGains() {
@@ -49,10 +49,10 @@ class SoundProfileTest {
 
     @Test fun nativeEffectsStayWithinModerateStrengthBounds() {
         assertEquals(0, SoundProfile.nativeBassStrength(-100).toInt())
-        assertEquals(450, SoundProfile.nativeBassStrength(1000).toInt())
-        assertEquals(450, SoundProfile.nativeBassStrength(4000).toInt())
-        assertEquals(300, SoundProfile.nativeSpatialStrength(500).toInt())
-        assertEquals(600, SoundProfile.nativeSpatialStrength(1000).toInt())
+        assertEquals(650, SoundProfile.nativeBassStrength(1000).toInt())
+        assertEquals(650, SoundProfile.nativeBassStrength(4000).toInt())
+        assertEquals(375, SoundProfile.nativeSpatialStrength(500).toInt())
+        assertEquals(750, SoundProfile.nativeSpatialStrength(1000).toInt())
     }
 
     @Test fun combinedCustomEqAndBoomIsBoundedBeforeHeadroom() {
@@ -60,5 +60,26 @@ class SoundProfileTest {
         assertEquals(12f, maximum, 0.001f)
         val levels = SoundProfile.withHeadroom(floatArrayOf(maximum, 4f, -8f), 1000)
         assertTrue(levels.all { it <= 0f })
+    }
+
+    @Test fun genreProfilesRemainDistinctOnCommonFiveBandEq() {
+        val hz = listOf(60f, 230f, 910f, 3600f, 14000f)
+        val rendered = SoundProfile.presets.values.map { curve ->
+            SoundProfile.withHeadroom(hz.map { SoundProfile.requestedDb(it, curve, 0) }.toFloatArray(), 0)
+                .map { kotlin.math.round(it * 10f) / 10f }
+        }
+        assertEquals(SoundProfile.presets.size, rendered.toSet().size)
+        assertTrue(SoundProfile.presets.values.all { it.size == 10 })
+        val hipHop = SoundProfile.presets.getValue("Hip-Hop")
+        val vocal = SoundProfile.presets.getValue("Vocal")
+        assertTrue(SoundProfile.requestedDb(60f, hipHop, 0) - SoundProfile.requestedDb(60f, vocal, 0) > 8f)
+        assertTrue(SoundProfile.requestedDb(1000f, vocal, 0) > SoundProfile.requestedDb(1000f, hipHop, 0))
+    }
+
+    @Test fun narrowDeviceRangeKeepsRelativeShapeAndHeadroom() {
+        val gains = SoundProfile.withHeadroom(floatArrayOf(12f, 5f, -3f, -12f), 1000,
+            minimumDb = -8f, spatialStrength = 1000)
+        assertTrue(gains.all { it in -8.001f..-2.499f })
+        assertTrue(gains.toList().zipWithNext().all { (a, b) -> a > b })
     }
 }
