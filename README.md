@@ -122,3 +122,8 @@ Restores classic Home/Playing layouts, multicolor navigation, translucent neon g
 - The GL viewport is measured only inside the left visual area. Both visual modes and all previous audio controls remain available.
 - Compact now-playing details, seek/times, playback, favorite/menu, previous/next, lyrics, queue, sleep and recent preview fit the portrait dashboard. Two recent tracks are displayed directly; tap Recent for the complete list (including shuffle-all) in a dialog.
 - Layout proportions adapt to the available Home height. The V2.1 audio engine, filters, header credit, app ID and signing remain unchanged. Version code 8; physical-device rendering/build verification remains the deployment check.
+
+## V2.2.1 — Kotlin build hotfix
+- Fixes the reported compileDebugKotlin and compileReleaseKotlin error at Screens1.kt:259. The Home height and derived spectrum visibility are captured in the outer BoxWithConstraints scope, before nested Column/Row/Glass scopes.
+- No visual design, playback, EQ, filters, data storage, permissions or signing changes.
+- Version code 9. Re-run the existing GitHub Actions build.

@@ -199,9 +199,12 @@ fun HomeScreen(
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         // Ratios are based on the actual space between header and navigation.
         // No scrolling, no minimum panel heights that can force items offscreen.
-        val scale = (maxHeight.value / 470f).coerceIn(0.68f, 1.0f)
+        // Capture BoxWithConstraints scope values before entering nested layout scopes.
+        val homeHeight = maxHeight
+        val showSpectrum = homeHeight > 340.dp
+        val scale = (homeHeight.value / 470f).coerceIn(0.68f, 1.0f)
         val gap = (5f * scale).dp
-        val playSize = (maxHeight.value * 0.112f).coerceIn(28f, 58f).dp
+        val playSize = (homeHeight.value * 0.112f).coerceIn(28f, 58f).dp
         val controlSize = (41f * scale).dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(Modifier.fillMaxWidth().weight(1.42f), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -256,7 +259,7 @@ fun HomeScreen(
                                 modifier = Modifier.size((21f * scale).dp))
                         }
                     }
-                    if (maxHeight > 340.dp) HomeSpectrum(accent, Modifier.fillMaxWidth().height((10f * scale).dp))
+                    if (showSpectrum) HomeSpectrum(accent, Modifier.fillMaxWidth().height((10f * scale).dp))
                     Row(Modifier.weight(0.83f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(fmt(shownPosition.coerceIn(0L, dur.coerceAtLeast(0L))), fontSize = (11f * scale).sp,
