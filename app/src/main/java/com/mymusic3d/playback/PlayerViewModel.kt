@@ -63,8 +63,8 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
     val positionMs = MutableStateFlow(0L)
     val durationMs = MutableStateFlow(0L)
     val canSeek = MutableStateFlow(false)
-    val shuffle = MutableStateFlow(false)
-    val repeatMode = MutableStateFlow(Player.REPEAT_MODE_OFF)
+    val shuffle = MutableStateFlow(player.shuffleModeEnabled)
+    val repeatMode = MutableStateFlow(player.repeatMode)
     val queue = MutableStateFlow<List<Song>>(emptyList())
     val currentIndex = MutableStateFlow(0)
     val nextSong = MutableStateFlow<Song?>(null)
@@ -97,7 +97,10 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) {
         }
         player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlayingNow: Boolean) { isPlaying.value = isPlayingNow; pushWidget(); if (!isPlayingNow) saveState() }
+            override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+                isPlaying.value = isPlayingNow; pushWidget()
+                if (isPlayingNow) markCurrentRecent() else saveState()
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { syncCurrent(); updateSourceFormat(player.currentTracks); saveState() }
             override fun onPlaybackStateChanged(playbackState: Int) { refreshProgress() }
             override fun onEvents(player: Player, events: Player.Events) { refreshProgress() }
@@ -208,7 +211,14 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
             artBitmap.value = b
             accentArt.value = ArtLoader.dominant(b)
         }
-        viewModelScope.launch { dao.addRecent(RecentEntity(s.id, System.currentTimeMillis())) }
+        if (player.isPlaying) markCurrentRecent()
+    }
+
+    private fun markCurrentRecent() {
+        // Do not treat a restored, paused song as a new listening event.
+        val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val playedAt = System.currentTimeMillis()
+        viewModelScope.launch { dao.addRecent(RecentEntity(id, playedAt)) }
     }
 
     private fun toItem(s: Song) = MediaItem.Builder()
@@ -232,7 +242,10 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePlay() {
-        if (player.mediaItemCount == 0) { shuffleAll(); return }
+        if (player.mediaItemCount == 0) {
+            if (player.shuffleModeEnabled) shuffleAll() else playList(songs.value, 0)
+            return
+        }
         if (player.isPlaying) player.pause() else {
             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
             player.play()
@@ -319,15 +332,16 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
     private var restored = false
 
     fun saveState() {
-        if (player.mediaItemCount == 0) return
-        val ids = (0 until player.mediaItemCount).joinToString(",") { player.getMediaItemAt(it).mediaId }
-        app.getSharedPreferences("resume", 0).edit()
-            .putString("queue", ids)
-            .putLong("current", player.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L)
-            .putLong("pos", player.currentPosition.coerceAtLeast(0))
+        val editor = app.getSharedPreferences("resume", 0).edit()
             .putBoolean("shuffle", player.shuffleModeEnabled)
             .putInt("repeat", player.repeatMode)
-            .apply()
+        if (player.mediaItemCount > 0) {
+            val ids = (0 until player.mediaItemCount).joinToString(",") { player.getMediaItemAt(it).mediaId }
+            editor.putString("queue", ids)
+                .putLong("current", player.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L)
+                .putLong("pos", player.currentPosition.coerceAtLeast(0))
+        }
+        editor.apply()
     }
 
     /** Loads the last queue + position (paused) when the app starts with an empty player. */
@@ -342,8 +356,6 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
         val curId = p.getLong("current", -1L)
         val idx = list.indexOfFirst { it.id == curId }.coerceAtLeast(0)
         player.setMediaItems(list.map { toItem(it) }, idx, p.getLong("pos", 0L))
-        player.shuffleModeEnabled = p.getBoolean("shuffle", false)
-        player.repeatMode = p.getInt("repeat", Player.REPEAT_MODE_OFF)
         player.prepare()
     }
 

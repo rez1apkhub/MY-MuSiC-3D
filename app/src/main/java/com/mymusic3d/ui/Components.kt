@@ -297,15 +297,23 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
     val a1 = LocalAccent.current
     val a2 = LocalAccent2.current
     val artShape = RoundedCornerShape(12.dp)
+    val rowShape = RoundedCornerShape(16.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (current) Modifier.selectedPanel(16.dp, a1) else Modifier.holoSurface(16.dp, a1, lift = 0.dp, strength = 0.49f))
+            .clip(rowShape)
+            .then(if (current) Modifier
+                .background(Brush.linearGradient(listOf(Color(0xFF17536C), Color(0xFF27437A), Color(0xFF182A49))))
+                .border(1.8.dp, Brush.linearGradient(listOf(Color(0xFFE5FFFF), HoloColors.Cyan, HoloColors.Violet)), rowShape)
+                else Modifier.holoSurface(16.dp, a1, lift = 0.dp, strength = 0.49f))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (current) {
+            Box(Modifier.width(3.dp).height(42.dp).clip(CircleShape).background(HoloColors.Cyan))
+            Spacer(Modifier.width(6.dp))
+        }
         ArtThumb(
             song,
             Modifier.size(50.dp).shadow(2.dp, artShape, ambientColor = a1.copy(0.2f), spotColor = a2.copy(0.2f)).clip(artShape)
@@ -314,9 +322,12 @@ fun SongRow(song: Song, current: Boolean, fav: Boolean, onClick: () -> Unit, onM
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold, color = if (current) Color.White else Color.White.copy(0.88f))
-            Text("${song.artist} • ${fmt(song.duration)}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Color.White.copy(0.6f))
+            Text("${song.artist} • ${fmt(song.duration)}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Color.White.copy(if (current) 0.85f else 0.6f))
         }
-        if (current) Icon(Icons.Rounded.GraphicEq, null, tint = a1, modifier = Modifier.size(20.dp))
+        if (current) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(HoloColors.Cyan).padding(horizontal = 5.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.GraphicEq, "Current track", tint = HoloColors.Ink, modifier = Modifier.size(18.dp))
+        }
         if (fav) Icon(Icons.Rounded.Favorite, null, tint = a2, modifier = Modifier.size(18.dp))
         IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, null, tint = Color.White.copy(0.8f)) }
     }

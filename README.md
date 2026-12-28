@@ -127,3 +127,10 @@ Restores classic Home/Playing layouts, multicolor navigation, translucent neon g
 - Fixes the reported compileDebugKotlin and compileReleaseKotlin error at Screens1.kt:259. The Home height and derived spectrum visibility are captured in the outer BoxWithConstraints scope, before nested Column/Row/Glass scopes.
 - No visual design, playback, EQ, filters, data storage, permissions or signing changes.
 - Version code 9. Re-run the existing GitHub Actions build.
+
+## V2.3 — Visual & Playback Refinement
+- Distinct, immediate Home visual mode switching: enlarged hologram portrait with gentle yaw (never edge-on), versus a dark 3D turntable, spinning black vinyl, visible groove highlights, larger album label and tonearm. Scene remains clipped to its original left-hand box.
+- Recent moved above Lyrics / Queue / Sleep. Five most recent tracks appear as individual artwork-and-title tiles when available, with the full history still accessible from the Recent heading. The dashboard stays bounded and does not scroll.
+- Repeat button cycles Off → All → 1 → Off, with the current mode printed on the button and no popup. Shuffle is a direct highlighted toggle and does not start playback by itself. First start after the upgrade (or fresh install) sets Repeat All and Shuffle Off; subsequent explicit choices are saved. Play with an empty queue respects shuffle.
+- Library/current-song rows have a bright cyan edge, contrasting glass surface and current-track indicator. Existing audio profiles, application ID, developer credit, original assets, filters, permissions and signing configuration are retained.
+- Version code 10. Source and archive integrity checks completed; Android build and on-device visual/playback verification remain required.

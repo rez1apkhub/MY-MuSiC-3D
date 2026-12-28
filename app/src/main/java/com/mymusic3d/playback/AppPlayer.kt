@@ -36,6 +36,17 @@ object AppPlayer {
         .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
         .setWakeMode(C.WAKE_MODE_LOCAL)
         .build()
+        // Apply the requested defaults once for fresh installs/upgrades, then retain user choices.
+        val resume = c.getSharedPreferences("resume", 0)
+        if (!resume.getBoolean("v23_mode_defaults_applied", false)) {
+            resume.edit().putInt("repeat", Player.REPEAT_MODE_ALL).putBoolean("shuffle", false)
+                .putBoolean("v23_mode_defaults_applied", true).apply()
+        }
+        p.repeatMode = when (val saved = resume.getInt("repeat", Player.REPEAT_MODE_ALL)) {
+            Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL, Player.REPEAT_MODE_ONE -> saved
+            else -> Player.REPEAT_MODE_ALL
+        }
+        p.shuffleModeEnabled = resume.getBoolean("shuffle", false)
         // The audio engine belongs to the shared player, not an Activity instance.
         p.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {

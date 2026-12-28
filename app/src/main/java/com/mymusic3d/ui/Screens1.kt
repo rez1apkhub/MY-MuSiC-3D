@@ -144,38 +144,12 @@ fun HomeScreen(
     val queue by vm.queue.collectAsState()
     var dragging by remember(current?.id) { mutableStateOf(false) }
     var dragFraction by remember(current?.id) { mutableFloatStateOf(0f) }
-    var repeatDialog by remember { mutableStateOf(false) }
     var recentDialog by remember { mutableStateOf(false) }
     val fraction = if (dur > 0) (pos.toDouble() / dur).toFloat().coerceIn(0f, 1f) else 0f
     val displayedFraction = if (dragging) dragFraction else fraction
     val shownPosition = if (dragging) (dragFraction.toDouble() * dur.coerceAtLeast(0)).toLong() else pos
 
     LaunchedEffect(seekable) { if (!seekable) dragging = false }
-
-    if (repeatDialog) {
-        AlertDialog(
-            onDismissRequest = { repeatDialog = false },
-            title = { Text("Repeat") },
-            text = {
-                Column {
-                    listOf(
-                        Player.REPEAT_MODE_OFF to "Off",
-                        Player.REPEAT_MODE_ALL to "Repeat queue",
-                        Player.REPEAT_MODE_ONE to "Repeat current song"
-                    ).forEach { (mode, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { vm.setRepeat(mode); repeatDialog = false },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = repeat == mode, onClick = { vm.setRepeat(mode); repeatDialog = false })
-                            Text(label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { repeatDialog = false }) { Text("Close") } }
-        )
-    }
 
     if (recentDialog) {
         AlertDialog(
@@ -228,7 +202,7 @@ fun HomeScreen(
                 HomeSoundPanel(Modifier.weight(0.92f).fillMaxHeight(), scale) { onNav(Screen.Equalizer) }
             }
 
-            Glass(Modifier.fillMaxWidth().weight(1.68f), corner = 22.dp, tint = accent, lift = 4.dp) {
+            Glass(Modifier.fillMaxWidth().weight(1.57f), corner = 22.dp, tint = accent, lift = 4.dp) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp)) {
                     Row(Modifier.weight(1.18f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         ArtThumb(current, Modifier.size((44f * scale).dp)
@@ -279,9 +253,7 @@ fun HomeScreen(
                     }
                     Row(Modifier.weight(1.12f).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
-                        HomeTransport(Icons.Rounded.Shuffle, "Shuffle", shuffle, HoloColors.Cyan, controlSize) {
-                            if (current == null) vm.shuffleAll() else vm.toggleShuffle()
-                        }
+                        HomeTransport(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", shuffle, HoloColors.Cyan, controlSize) { vm.toggleShuffle() }
                         IconButton(onClick = { vm.previous() }, modifier = Modifier.size(controlSize)) {
                             Icon(Icons.Rounded.SkipPrevious, "Previous song", Modifier.size((27f * scale).dp))
                         }
@@ -289,17 +261,59 @@ fun HomeScreen(
                         IconButton(onClick = { vm.next() }, modifier = Modifier.size(controlSize)) {
                             Icon(Icons.Rounded.SkipNext, "Next song", Modifier.size((27f * scale).dp))
                         }
-                        HomeTransport(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                            "Repeat options", repeat != Player.REPEAT_MODE_OFF, HoloColors.Violet, controlSize) { repeatDialog = true }
+                        val repeatLabel = when (repeat) {
+                            Player.REPEAT_MODE_ALL -> "All"
+                            Player.REPEAT_MODE_ONE -> "1"
+                            else -> "Off"
+                        }
+                        HomeTransport(Icons.Rounded.Repeat, "Repeat $repeatLabel", repeat != Player.REPEAT_MODE_OFF,
+                            HoloColors.Violet, controlSize, stateLabel = repeatLabel) { vm.cycleRepeat() }
                     }
                 }
             }
 
-            Row(Modifier.fillMaxWidth().weight(0.50f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Row(Modifier.fillMaxWidth().weight(0.45f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 HomeNeighbor("PREVIOUS", prevSong, HoloColors.Blue, Modifier.weight(1f).fillMaxHeight(), scale) { vm.playPrevSong() }
                 HomeNeighbor("NEXT", nextSong, HoloColors.Rose, Modifier.weight(1f).fillMaxHeight(), scale) { vm.playNextSong() }
             }
-            Glass(Modifier.fillMaxWidth().weight(0.48f), corner = 16.dp, tint = HoloColors.Violet, lift = 2.dp) {
+            Glass(Modifier.fillMaxWidth().weight(0.68f), corner = 15.dp, tint = HoloColors.Blue, lift = 1.dp) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 3.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { recentDialog = true },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Recent", fontSize = (11f * scale).sp, lineHeight = (13f * scale).sp,
+                            color = accent, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${recents.size} tracks  ›", fontSize = (10f * scale).sp, lineHeight = (12f * scale).sp,
+                            color = Color.White.copy(0.80f), maxLines = 1)
+                    }
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (recents.isEmpty()) {
+                            Text("No recent tracks", fontSize = (11f * scale).sp, color = Color.White.copy(0.65f))
+                        } else {
+                            recents.take(5).forEachIndexed { i, song ->
+                                val selected = current?.id == song.id
+                                Column(Modifier.weight(1f).fillMaxHeight()
+                                    .then(if (selected) Modifier.selectedPanel(8.dp, accent)
+                                        else Modifier.holoSurface(8.dp, HoloColors.Blue, lift = 0.dp, strength = 0.62f))
+                                    .clickable { vm.playList(recents, i) }.padding(horizontal = 2.dp, vertical = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        ArtThumb(song, Modifier.size((30f * scale).dp).clip(RoundedCornerShape(5.dp)))
+                                    }
+                                    Text(song.title, color = Color.White, fontSize = (9f * scale).sp,
+                                        lineHeight = (11f * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                            kotlin.repeat((5 - recents.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+            Glass(Modifier.fillMaxWidth().weight(0.43f), corner = 16.dp, tint = HoloColors.Violet, lift = 2.dp) {
                 Row(Modifier.fillMaxSize().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     val text = if (lyrics.isEmpty()) "Lyrics" else {
@@ -318,34 +332,6 @@ fun HomeScreen(
                         Modifier.weight(0.8f).fillMaxHeight(), scale) { onNav(Screen.Queue) }
                     HomeSmallAction(Icons.Rounded.Bedtime, "Sleep timer", if (sleepLeft > 0) fmt(sleepLeft) else "Sleep", sleepLeft > 0,
                         HoloColors.Mint, Modifier.weight(0.8f).fillMaxHeight(), scale, onSleep)
-                }
-            }
-            Glass(Modifier.fillMaxWidth().weight(0.46f), corner = 15.dp, tint = HoloColors.Blue, lift = 1.dp) {
-                Row(Modifier.fillMaxSize().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(0.83f).fillMaxHeight()
-                        .holoSurface(9.dp, HoloColors.Blue, lift = 0.dp, strength = 0.65f)
-                        .clickable { recentDialog = true }.padding(horizontal = 5.dp),
-                        verticalArrangement = Arrangement.Center) {
-                        Text("Recent", fontSize = (11f * scale).sp, lineHeight = (12f * scale).sp,
-                            color = accent, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("${recents.size} tracks ›", fontSize = (9f * scale).sp, lineHeight = (10f * scale).sp,
-                            color = Color.White.copy(0.70f), maxLines = 1)
-                    }
-                    if (recents.isEmpty()) {
-                        Text("No recent tracks", Modifier.weight(2f), fontSize = (11f * scale).sp, color = Color.White.copy(0.60f))
-                    } else recents.take(2).forEachIndexed { i, song ->
-                        val selected = current?.id == song.id
-                        Row(Modifier.weight(1f).fillMaxHeight()
-                            .then(if (selected) Modifier.selectedPanel(9.dp, accent)
-                                else Modifier.holoSurface(9.dp, accent, lift = 0.dp, strength = 0.52f))
-                            .clickable { vm.playList(recents, i) }.padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ArtThumb(song, Modifier.size((24f * scale).dp).clip(RoundedCornerShape(6.dp)))
-                            Text(song.title, Modifier.weight(1f), color = Color.White, fontSize = (10f * scale).sp,
-                                lineHeight = (12f * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
                 }
             }
         }
@@ -388,11 +374,20 @@ private fun VisualModeButton(label: String, selected: Boolean, modifier: Modifie
 
 @Composable
 private fun HomeTransport(icon: ImageVector, label: String, selected: Boolean, tint: Color,
-    size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    size: androidx.compose.ui.unit.Dp, stateLabel: String? = null, onClick: () -> Unit) {
     Box(Modifier.size(size)
         .then(if (selected) Modifier.selectedHolo(13.dp, tint) else Modifier.holoSurface(13.dp, tint, lift = 0.dp, strength = 0.42f))
         .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = if (selected) HoloColors.Ink else Color.White.copy(0.78f), modifier = Modifier.size(size * 0.56f))
+        val ink = if (selected) HoloColors.Ink else Color.White.copy(0.78f)
+        if (stateLabel == null) {
+            Icon(icon, label, tint = ink, modifier = Modifier.size(size * 0.56f))
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(icon, label, tint = ink, modifier = Modifier.size(size * 0.50f))
+                Text(stateLabel, color = ink, fontSize = (size.value * 0.23f).sp,
+                    lineHeight = (size.value * 0.25f).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
     }
 }
 

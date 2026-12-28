@@ -88,10 +88,8 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
     }
     LaunchedEffect(art) { renderer.setLabel(art ?: ArtLoader.placeholder("MY MuSiC 3D")) }
     LaunchedEffect(accent) { renderer.setColors(accent.toArgb()) }
-    SideEffect {
-        renderer.mode = if (vinylMode) 1 else 0
-        renderer.playing = playing
-    }
+    LaunchedEffect(renderer, vinylMode) { renderer.mode = if (vinylMode) 1 else 0 }
+    SideEffect { renderer.playing = playing }
     LaunchedEffect(renderer, playing) {
         AudioFx.spectrum.collect { data ->
             renderer.spectrum = data
@@ -135,7 +133,7 @@ fun App(vm: PlayerViewModel, granted: Boolean, requestPerms: () -> Unit, actions
                                     Screen.Home -> HomeScreen(
                                         vm = vm, onNav = go, onMore = { menuSong = it },
                                         onSleep = { sleepDialog = true }, vinylMode = vinylMode,
-                                        onVisualMode = { vinylMode = it },
+                                        onVisualMode = { vinylMode = it; renderer.mode = if (it) 1 else 0 },
                                         onHeroBounds = { x, y, w, h -> renderer.setHeroBounds(x, y, w, h) }
                                     )
                                     Screen.Library -> libraryState.SaveableStateProvider("library") { LibraryScreen(vm) { menuSong = it } }

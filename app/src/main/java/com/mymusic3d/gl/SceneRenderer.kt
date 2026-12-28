@@ -18,7 +18,7 @@ import kotlin.math.*
  *  mode 0 = Home hologram
  *  mode 1 = Home vinyl record with the current album on its label
  * Both modes share the same measured Home hero region; there is no separate player page.
- * Smooth cross-transitions between modes. Audio level (0..1) makes the scene pulse.
+ * Distinct scenes, switched immediately. Audio level (0..1) makes the scene pulse.
  */
 class SceneRenderer : GLSurfaceView.Renderer {
     @Volatile var mode = 0
@@ -65,7 +65,6 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private var uMVP = 0; private var uTint = 0; private var uTex = 0
     private var uHolo = 0; private var uTime = 0
     private var holoFlag = 0f
-    private var holoSpin = 0f
     private var holoTex = 0
     @Volatile private var pendingHolo: Bitmap? = null
     private var lastHolo: Bitmap? = null
@@ -107,7 +106,6 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private var time = 0f
     private var spin = 0f; private var spinVel = 0f
     private var ringRot = 0f; private var armAng = -3f
-    private var vinylAmt = 0f; private var ringAmt = 1f; private var bigAmt = 0f
 
     private val vs = """
         uniform mat4 uMVP; attribute vec4 aPos; attribute vec2 aUV; attribute vec4 aColor;
@@ -262,24 +260,24 @@ class SceneRenderer : GLSurfaceView.Renderer {
 
         vb = VB()
         var k = 0
-        var r = 0.40f
+        var r = 0.47f
         while (r < 0.965f) {
-            val shade = if (k % 2 == 0) 0.075f else 0.105f
+            val shade = if (k % 2 == 0) 0.09f else 0.19f
             addRing(vb, r, r + 0.019f, 96, 0.004f, 0f) { a, _ ->
-                val c = shade + 0.035f * sin(3f * a + k)
+                val c = shade + 0.055f * sin(3f * a + k)
                 floatArrayOf(c, c, c * 1.12f, 1f)
             }
             r += 0.019f; k++
         }
         addRing(vb, 0.965f, 0.985f, 96, 0.004f, 0f) { a, _ ->
-            val glint = 0.19f + 0.16f * max(0f, cos(a - 0.6f))
+            val glint = 0.38f + 0.33f * max(0f, cos(a - 0.6f))
             floatArrayOf(glint, glint * 1.08f, glint * 1.22f, 1f)
         }
         addRing(vb, 0.985f, 1f, 96, 0.004f, 0f) { _, _ -> floatArrayOf(0.10f, 0.11f, 0.15f, 1f) }
         grooves = Mesh(vb.arr(), GLES20.GL_TRIANGLES)
 
         vb = VB()
-        addRing(vb, 0f, 0.36f, 48, 0.008f, 0.36f) { _, _ -> w }
+        addRing(vb, 0f, 0.45f, 64, 0.008f, 0.45f) { _, _ -> w }
         label = Mesh(vb.arr(), GLES20.GL_TRIANGLES)
 
         vb = VB()
@@ -287,7 +285,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
         hole = Mesh(vb.arr(), GLES20.GL_TRIANGLES)
 
         vb = VB()
-        addRing(vb, 0.4f, 0.98f, 96, 0.016f, 0f) { a, _ ->
+        addRing(vb, 0.47f, 0.98f, 96, 0.016f, 0f) { a, _ ->
             val s1 = max(0f, cos(2f * (a - 0.9f))).pow(10)
             floatArrayOf(1f, 1f, 1f, 0.38f * s1)
         }
@@ -369,16 +367,13 @@ class SceneRenderer : GLSurfaceView.Renderer {
         val t1 = target1; val t2 = target2
         for (i in 0..2) { c1[i] += (t1[i] - c1[i]) * k; c2[i] += (t2[i] - c2[i]) * k }
 
-        val md = mode
-        vinylAmt += ((if (md == 1) 1f else 0f) - vinylAmt) * min(1f, dt * 4f)
-        ringAmt += ((if (md == 0 || md == 3) 1f else if (md == 2) 0.32f else 0f) - ringAmt) * min(1f, dt * 4f)
-        bigAmt += ((if (md == 3) 1f else 0f) - bigAmt) * min(1f, dt * 3f)
-        spinVel += ((if (playing) 72f else 0f) - spinVel) * min(1f, dt * 2.5f)
+        val vinyl = mode == 1
+        spinVel += ((if (playing) 200f else 0f) - spinVel) * min(1f, dt * 2.5f)
         spin = (spin + spinVel * dt) % 360f
         ringRot += (12f + level * 70f) * dt
-        holoSpin = (holoSpin + (28f + level * 16f) * dt) % 360f
-        armAng += ((if (playing) -30f else -3f) - armAng) * min(1f, dt * 3f)
+        armAng += ((if (playing) -29f else 1f) - armAng) * min(1f, dt * 3f)
         val lvl = level
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
         GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(prog)
@@ -406,6 +401,8 @@ class SceneRenderer : GLSurfaceView.Renderer {
         val height = requested.height.coerceIn(1, surfaceHeight - topY)
         val viewport = HeroBounds(x, surfaceHeight - topY - height, width, height)
         GLES20.glViewport(viewport.x, viewport.y, viewport.width, viewport.height)
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glScissor(viewport.x, viewport.y, viewport.width, viewport.height)
         if (viewport != lastViewport) {
             lastViewport = viewport
             aspect = width.toFloat() / height
@@ -416,7 +413,8 @@ class SceneRenderer : GLSurfaceView.Renderer {
         val fit = min(1f, aspect / 1.12f)
         val acc = accentRgb
 
-        // --- floating glow particles ---
+        // --- hologram-only floating glow particles ---
+        if (!vinyl) {
         for (i in 0 until pCount) {
             val sx = pSeed[i * 4]; val sy = pSeed[i * 4 + 1]; val sz = pSeed[i * 4 + 2]; val sp = 0.15f + pSeed[i * 4 + 3] * 0.35f
             val o = i * 9
@@ -429,110 +427,119 @@ class SceneRenderer : GLSurfaceView.Renderer {
         }
         particles.update(pData)
         draw(particles, vp, whiteTex)
+        }
 
-        // --- 3D circular spectrum bars ---
-        val barAmt = max(ringAmt, vinylAmt * 0.7f)
-        if (barAmt > 0.02f) {
+        // --- hologram-only 3D circular spectrum bars ---
+        if (!vinyl) {
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
             val sp = spectrum
             for (i in 0 until 32) {
                 val tgt = if (playing && i < sp.size) sp[i] else 0f
                 barVals[i] += (tgt - barVals[i]) * min(1f, dt * 14f)
-                val h = (0.035f + barVals[i] * 0.53f) * barAmt * fit
+                val h = (0.035f + barVals[i] * 0.53f) * fit
                 Matrix.setIdentityM(model, 0)
                 Matrix.translateM(model, 0, 0f, -0.12f, 0f)
                 Matrix.rotateM(model, 0, 360f * i / 32 + time * 5f, 0f, 1f, 0f)
                 Matrix.translateM(model, 0, 0f, 0f, 1.9f * fit)
                 Matrix.scaleM(model, 0, 0.075f * fit, h, 0.075f * fit)
                 val br = 0.5f + 0.5f * barVals[i]
-                draw(cube, mvpOf(model), whiteTex, acc[0] * br + 0.1f, acc[1] * br + 0.1f, acc[2] * br + 0.1f, 0.71f * barAmt)
+                draw(cube, mvpOf(model), whiteTex, acc[0] * br + 0.1f, acc[1] * br + 0.1f, acc[2] * br + 0.1f, 0.71f)
             }
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         }
 
-        // --- rotating 3D hologram of the developer photo (bigger & dimmer behind the Library) ---
-        if (ringAmt > 0.01f && holoTex != 0) {
-            val dim = if (md == 2 || md == 3) 0.5f else 1f
-            val bigK = 1f + 0.45f * bigAmt
-            val u = ringAmt * fit * bigK
-            val cy = 1.47f - 0.3f * bigAmt + sin(time * 1.1f) * 0.05f - (1f - ringAmt)
+        // --- enlarged hologram portrait with gentle parallax instead of edge-on spinning ---
+        if (!vinyl && holoTex != 0) {
+            val u = fit
+            val cy = 1.39f + sin(time * 1.1f) * 0.035f
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE) // additive = glowing light
             // Soft illuminated base, then two fine prismatic rims.
             Matrix.setIdentityM(model, 0)
-            Matrix.translateM(model, 0, 0f, cy - 1.29f * u, 0f)
+            Matrix.translateM(model, 0, 0f, cy - 1.58f * u, 0f)
             Matrix.rotateM(model, 0, -82f, 1f, 0f, 0f)
             Matrix.scaleM(model, 0, 1.85f * u, 1.85f * u, 1f)
-            draw(holoGlow, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], 0.26f * dim * ringAmt)
+            draw(holoGlow, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], 0.26f)
             for (r in 0..1) {
                 Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, 0f, cy - 1.3f * u, 0f)
+                Matrix.translateM(model, 0, 0f, cy - 1.58f * u, 0f)
                 Matrix.rotateM(model, 0, -72f, 1f, 0f, 0f)
                 Matrix.rotateM(model, 0, (if (r % 2 == 0) 1f else -1f) * time * (25f + 15f * r), 0f, 0f, 1f)
                 val rs = (1.42f + 0.36f * r + 0.05f * lvl) * u
                 Matrix.scaleM(model, 0, rs, rs, rs)
-                draw(holoRing, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], (0.75f - 0.20f * r) * dim * ringAmt)
+                draw(holoRing, mvpOf(model), whiteTex, acc[0], acc[1], acc[2], 0.75f - 0.20f * r)
             }
             // photo layers (ghost copies give real depth while it spins)
             holoFlag = 1f
-            val facing = cos(holoSpin * PI.toFloat() / 180f)
-            val flick = 1f
+            val photoYaw = sin(time * 0.62f) * 22f
+            val facing = cos(photoYaw * PI.toFloat() / 180f)
             val layerZ = floatArrayOf(-0.095f, 0f)
             val layerA = floatArrayOf(0.20f, 1f)
             for (li in layerZ.indices) {
                 Matrix.setIdentityM(model, 0)
                 Matrix.translateM(model, 0, 0f, cy, 0f)
-                Matrix.rotateM(model, 0, holoSpin, 0f, 1f, 0f)
-                Matrix.translateM(model, 0, 0f, 0f, layerZ[li] * bigK)
-                val sc = 1.32f * u * (1f + 0.02f * lvl)
+                Matrix.rotateM(model, 0, photoYaw, 0f, 1f, 0f)
+                Matrix.translateM(model, 0, 0f, 0f, layerZ[li])
+                val sc = 1.64f * u * (1f + 0.02f * lvl)
                 Matrix.scaleM(model, 0, sc, sc, sc)
-                val al = layerA[li] * (0.3f + 0.7f * abs(facing)) * (if (facing < 0f) 0.75f else 1f) * flick * dim * ringAmt
+                val al = layerA[li] * (0.7f + 0.3f * facing)
                 draw(quad, mvpOf(model), holoTex, 0.85f, 0.95f, 1f, al)
             }
             holoFlag = 0f
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         }
 
-        // --- 3D vinyl record + tonearm ---
-        if (vinylAmt > 0.01f) {
-            val a = vinylAmt * fit * (1f + 0.025f * lvl)
+        // --- distinct 3D vinyl turntable: dark platter, spinning grooves and album label ---
+        if (vinyl) {
+            val a = fit
             Matrix.setIdentityM(plane, 0)
-            Matrix.translateM(plane, 0, 0f, 1.18f - (1f - vinylAmt) * 0.45f, 0f)
-            Matrix.rotateM(plane, 0, -52f, 1f, 0f, 0f)
+            Matrix.translateM(plane, 0, -0.20f * a, 1.12f, 0f)
+            Matrix.rotateM(plane, 0, -27f, 1f, 0f, 0f)
             Matrix.rotateM(plane, 0, 5f * sin(time * 0.6f), 0f, 1f, 0f)
             Matrix.scaleM(plane, 0, a, a, a)
-            val dr = 1.5f
-            for (layer in 4 downTo 1) {
+            val dr = 1.76f
+
+            // Turntable deck and a bevel, clearly separate from the hologram pedestal.
+            System.arraycopy(plane, 0, model, 0, 16)
+            Matrix.translateM(model, 0, 0.16f, 0f, -0.25f)
+            Matrix.scaleM(model, 0, 2.18f, 1.99f, 1f)
+            draw(quad, mvpOf(model), whiteTex, 0.23f, 0.29f, 0.39f, 0.94f)
+            System.arraycopy(plane, 0, model, 0, 16)
+            Matrix.translateM(model, 0, 0.16f, 0f, -0.19f)
+            Matrix.scaleM(model, 0, 2.12f, 1.93f, 1f)
+            draw(quad, mvpOf(model), whiteTex, 0.055f, 0.075f, 0.12f, 1f)
+            for (layer in 4 downTo 0) {
                 System.arraycopy(plane, 0, model, 0, 16)
                 Matrix.translateM(model, 0, 0f, 0f, -0.03f * layer)
                 Matrix.scaleM(model, 0, dr, dr, 1f)
-                draw(solid, mvpOf(model), whiteTex, 1f, 1f, 1f, vinylAmt)
+                draw(solid, mvpOf(model), whiteTex, 1f, 1f, 1f, 1f)
             }
             System.arraycopy(plane, 0, model, 0, 16)
             Matrix.scaleM(model, 0, dr, dr, 1f)
             Matrix.rotateM(model, 0, spin, 0f, 0f, 1f)
-            draw(grooves, mvpOf(model), whiteTex, 1f, 1f, 1f, vinylAmt)
-            draw(label, mvpOf(model), if (labelTex != 0) labelTex else whiteTex, 1f, 1f, 1f, vinylAmt)
-            draw(hole, mvpOf(model), whiteTex, 1f, 1f, 1f, vinylAmt)
+            draw(grooves, mvpOf(model), whiteTex, 1f, 1f, 1f, 1f)
+            draw(label, mvpOf(model), if (labelTex != 0) labelTex else whiteTex, 1f, 1f, 1f, 1f)
+            draw(hole, mvpOf(model), whiteTex, 1f, 1f, 1f, 1f)
             System.arraycopy(plane, 0, model, 0, 16)
             Matrix.scaleM(model, 0, dr, dr, 1f)
-            draw(sheen, mvpOf(model), whiteTex, 1f, 1f, 1f, vinylAmt)
+            draw(sheen, mvpOf(model), whiteTex, 1f, 1f, 1f, 1f)
 
-            // tonearm
+            // Metallic tonearm, parked at right when paused; swings onto the record on play.
             System.arraycopy(plane, 0, model, 0, 16)
-            Matrix.translateM(model, 0, 1.55f, 1.2f, 0.06f)
+            Matrix.translateM(model, 0, 1.82f, 1.42f, 0.14f)
             Matrix.rotateM(model, 0, armAng, 0f, 0f, 1f)
             val pivot = model.copyOf()
-            Matrix.scaleM(model, 0, 0.17f, 0.17f, 1f)
-            draw(solid, mvpOf(model), whiteTex, 0.75f, 0.77f, 0.85f, vinylAmt)
+            Matrix.scaleM(model, 0, 0.44f, 0.44f, 1f)
+            draw(label, mvpOf(model), whiteTex, 0.78f, 0.80f, 0.90f, 1f)
             System.arraycopy(pivot, 0, model, 0, 16)
-            Matrix.translateM(model, 0, 0f, -0.9f, 0f)
-            Matrix.scaleM(model, 0, 0.03f, 0.9f, 1f)
-            draw(quad, mvpOf(model), whiteTex, 0.82f, 0.85f, 0.95f, vinylAmt)
+            Matrix.translateM(model, 0, 0f, -0.94f, 0f)
+            Matrix.scaleM(model, 0, 0.048f, 0.94f, 1f)
+            draw(quad, mvpOf(model), whiteTex, 0.78f, 0.84f, 0.94f, 1f)
             System.arraycopy(pivot, 0, model, 0, 16)
-            Matrix.translateM(model, 0, 0f, -1.82f, 0f)
-            Matrix.scaleM(model, 0, 0.07f, 0.12f, 1f)
-            draw(quad, mvpOf(model), whiteTex, 0.2f, 0.22f, 0.28f, vinylAmt)
+            Matrix.translateM(model, 0, 0f, -1.93f, 0.01f)
+            Matrix.scaleM(model, 0, 0.095f, 0.17f, 1f)
+            draw(quad, mvpOf(model), whiteTex, 0.81f, 0.59f, 0.28f, 1f)
         }
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
     }
 }
